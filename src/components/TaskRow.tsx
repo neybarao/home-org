@@ -1,8 +1,8 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { actions } from '../data/store'
 import { haptic, vtName, withTransition } from '../lib/motion'
 import { relativeDay, type ISODate } from '../lib/dates'
-import type { DayItem } from '../lib/schedule'
+import { isClosing, isExtra, pulledFrom, type DayItem } from '../lib/schedule'
 import { PEOPLE, type Person } from '../lib/types'
 import { Icon } from './Icon'
 import { useOpenDetail } from './TaskDetail'
@@ -22,18 +22,60 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
   const openDetail = useOpenDetail()
   const anim = (cls: string) => (touched.current ? cls : '')
 
+  const pulled = pulledFrom(task, occ.key)
   let when: string | null = null
   if (late) when = `Era pra ${relativeDay(occ.dueDate, today)}`
   else if (moved && !closed) when = `Veio de ${relativeDay(occ.dueDate, today)}`
+  else if (pulled && !closed) when = `Puxada de ${relativeDay(pulled, today)}`
   if (skipped) when = `Pulada por ${PEOPLE[occ.skippedBy!].name}`
+
+  // Deslizar para a esquerda tira a tarefa só do dia (a rotina continua igual).
+  // Pulada: volta pro dia. Extra: apaga (ela só existe nesse dia). Feita e fechamento não deslizam.
+  let swipe: { label: string; run: () => void } | null = null
+  if (skipped) swipe = { label: 'Voltar pro dia', run: () => actions.toggleSkip(occ.key, me, today) }
+  else if (!done && isExtra(task)) {
+    swipe = {
+      label: 'Apagar',
+      run: () => {
+        if (window.confirm(`Apagar a tarefa extra "${task.title}"?`)) actions.removeExtra(task.id)
+      },
+    }
+  } else if (!done && !isClosing(task)) swipe = { label: 'Tirar do dia', run: () => actions.toggleSkip(occ.key, me, today) }
+  const drag = useSwipe(swipe && (() => withTransition(swipe.run)))
 
   return (
     <li
-      style={{ viewTransitionName: vtName(vt, occ.key) }}
-      className={`task flex items-center gap-3 rounded-[26px] py-3 pr-3 pl-2 ${
-        mine ? 'bg-mine text-on-mine shadow-[0_8px_24px_rgb(255_177_98/0.25)] dark:border dark:border-accent/40 dark:shadow-none' : 'glass'
-      } ${closed ? 'opacity-70' : ''}`}
+      style={{ viewTransitionName: vtName(vt, occ.key), touchAction: swipe ? 'pan-y' : undefined }}
+      className="relative"
+      {...drag.handlers}
     >
+      {drag.dx < 0 && swipe && (
+        <div
+          aria-hidden
+          className={`absolute inset-y-0 right-0 flex items-center justify-end gap-2 overflow-hidden rounded-[26px] pr-5 font-semibold whitespace-nowrap ${skipped ? 'bg-solid text-on-solid' : 'bg-late text-white'}`}
+          // Só a parte descoberta, com um respiro: o bloco é translúcido e não pode mostrar o vermelho por trás.
+          style={{ width: Math.max(0, -drag.dx - 8), opacity: Math.min(1, -drag.dx / SWIPE_AT) }}
+        >
+          <span className={`transition-transform duration-150 ${drag.armed ? 'scale-110' : 'scale-90'}`}>
+            <Icon name={skipped ? 'back' : isExtra(task) ? 'close' : 'skip'} size={20} />
+          </span>
+          {swipe.label}
+        </div>
+      )}
+      <div
+        style={
+          swipe
+            ? {
+                transform: drag.dx ? `translateX(${drag.dx}px)` : undefined,
+                // Soltou: volta ao lugar com a mesma transição de cor do bloco.
+                transition: drag.dragging ? 'none' : 'transform 220ms ease-out, background-color 280ms ease-out, box-shadow 280ms ease-out, opacity 280ms',
+              }
+            : undefined
+        }
+        className={`task relative flex items-center gap-3 rounded-[26px] py-3 pr-3 pl-2 ${
+          mine ? 'bg-mine text-on-mine shadow-[0_8px_24px_rgb(255_177_98/0.25)] dark:border dark:border-accent/40 dark:shadow-none' : 'glass'
+        } ${closed && !drag.dx ? 'opacity-70' : ''}`}
+      >
       {skipped ? (
         <button
           onClick={() => withTransition(() => actions.toggleSkip(occ.key, me, today))}
@@ -110,8 +152,90 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
           }}
         />
       )}
+      </div>
+      {swipe && (
+        <button type="button" onClick={() => withTransition(swipe.run)} className="sr-only">
+          {swipe.label}: {task.title}
+        </button>
+      )}
     </li>
   )
+}
+
+/** Quanto precisa arrastar para valer. */
+const SWIPE_AT = 140
+
+/**
+ * Arrastar a linha para a esquerda. Só começa quando o gesto é claramente
+ * horizontal, para não brigar com a rolagem nem com o puxar para atualizar.
+ */
+function useSwipe(onCommit: (() => void) | null) {
+  const [dx, setDx] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const start = useRef<{ x: number; y: number; id: number; mode: 'idle' | 'swipe' | 'scroll' } | null>(null)
+  const justSwiped = useRef(false)
+  const armed = dx <= -SWIPE_AT
+
+  const end = (commit: boolean) => {
+    const s = start.current
+    start.current = null
+    if (!s || s.mode !== 'swipe') return
+    setDragging(false)
+    setDx(0)
+    if (commit && armed) {
+      haptic(12)
+      onCommit?.()
+    }
+  }
+
+  if (!onCommit) return { dx: 0, dragging: false, armed: false, handlers: {} }
+  return {
+    dx,
+    dragging,
+    armed,
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: 'idle' }
+        justSwiped.current = false
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        const s = start.current
+        if (!s || s.id !== e.pointerId) return
+        const mx = e.clientX - s.x
+        const my = e.clientY - s.y
+        if (s.mode === 'idle') {
+          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) s.mode = 'scroll'
+          else if (mx < -10 && Math.abs(mx) > Math.abs(my) * 1.5) {
+            s.mode = 'swipe'
+            justSwiped.current = true
+            setDragging(true)
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId)
+            } catch {
+              /* sem captura, segue arrastando do mesmo jeito */
+            }
+          }
+          return
+        }
+        if (s.mode !== 'swipe') return
+        // Passou do ponto: fica mais pesado de arrastar.
+        const raw = Math.min(0, mx + 10)
+        const next = raw < -SWIPE_AT ? -SWIPE_AT + (raw + SWIPE_AT) * 0.35 : raw
+        if ((next <= -SWIPE_AT) !== (dx <= -SWIPE_AT)) haptic()
+        setDx(next)
+      },
+      onPointerUp: () => end(true),
+      onPointerCancel: () => end(false),
+      // Depois de arrastar, o soltar não vale como toque nos botões da linha.
+      onClickCapture: (e: React.MouseEvent) => {
+        if (!justSwiped.current) return
+        justSwiped.current = false
+        e.stopPropagation()
+        e.preventDefault()
+      },
+    },
+  }
 }
 
 function ClaimButton({

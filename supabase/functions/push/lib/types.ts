@@ -7,12 +7,31 @@ export const PEOPLE: Record<Person, { name: string; initial: string }> = {
   cleide: { name: 'Cleidi', initial: 'C' },
 }
 
-export type Frequency =
+export type BaseFrequency =
   | { kind: 'daily' }
   | { kind: 'weekly'; weekdays: number[] } // 0 = domingo
-  | { kind: 'biweekly'; weekday: number }
-  | { kind: 'monthly'; week: number; weekday: number } // ex.: 1º sábado do mês
+  /** `anchor`: um dia em que a quinzena cai. Sem ele, vale a semana-base do app. */
+  | { kind: 'biweekly'; weekday: number; anchor?: ISODate }
+  | { kind: 'monthly'; week: number; weekday: number } // ex.: 1º sábado do mês; 5 = último do mês
   | { kind: 'once'; date: ISODate } // tarefa extra: aparece só nesse dia, fora do planejamento
+
+/**
+ * Mudança de dia na rotina, feita ao puxar uma tarefa para hoje ou ao fazer
+ * uma tarefa em outro dia. Antes de `until` vale a frequência antiga, para o
+ * histórico continuar no lugar.
+ */
+export interface ScheduleChange {
+  until: ISODate
+  frequency: BaseFrequency
+  reason: 'pull' | 'done'
+  /** Ocorrência que causou a mudança (para desfazer). */
+  key: string
+  /** Dia em que a tarefa cairia pela rotina antiga. */
+  from: ISODate
+}
+
+/** Fica no mesmo jsonb da frequência no banco, sem coluna nova. */
+export type Frequency = BaseFrequency & { history?: ScheduleChange[] }
 
 export type Priority = 'alta' | 'normal'
 

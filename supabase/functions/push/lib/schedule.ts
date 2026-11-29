@@ -1,9 +1,11 @@
 import { addDays, daysBetween, endOfWeek, rangeISO, startOfWeek, weekOfMonth, weekday, type ISODate } from './dates.ts'
-import type { Frequency, HomeData, Move, Occurrence, OccurrenceState, Person, TaskTemplate } from './types.ts'
+import type { BaseFrequency, Frequency, HomeData, Move, Occurrence, OccurrenceState, Person, ScheduleChange, TaskTemplate } from './types.ts'
 
 const BIWEEKLY_ANCHOR = '2026-01-05' // uma segunda-feira qualquer, só para definir semanas pares e ímpares
 
-export function occursOn(freq: Frequency, date: ISODate): boolean {
+export function occursOn(frequency: Frequency, date: ISODate): boolean {
+  // Antes de uma mudança de dia, vale a rotina antiga (lista em ordem de data).
+  const freq: BaseFrequency = frequency.history?.find((h) => date < h.until)?.frequency ?? frequency
   const wd = weekday(date)
   switch (freq.kind) {
     case 'daily':
@@ -12,11 +14,14 @@ export function occursOn(freq: Frequency, date: ISODate): boolean {
       return freq.weekdays.includes(wd)
     case 'biweekly': {
       if (wd !== freq.weekday) return false
-      const weeks = Math.floor(daysBetween(BIWEEKLY_ANCHOR, startOfWeek(date)) / 7)
-      return weeks % 2 === 0
+      const anchor = startOfWeek(freq.anchor ?? BIWEEKLY_ANCHOR)
+      const weeks = Math.floor(daysBetween(anchor, startOfWeek(date)) / 7)
+      return Math.abs(weeks) % 2 === 0
     }
     case 'monthly':
-      return wd === freq.weekday && weekOfMonth(date) === freq.week
+      if (wd !== freq.weekday) return false
+      // 5 = o último do mês (tem mês com quatro, tem mês com cinco).
+      return freq.week >= 5 ? addDays(date, 7).slice(5, 7) !== date.slice(5, 7) : weekOfMonth(date) === freq.week
     case 'once':
       return date === freq.date
   }
@@ -88,7 +93,7 @@ const byPriority = (a: DayItem, b: DayItem) =>
 
 export function dayView(data: HomeData, today: ISODate): DayView {
   const map = new Map(data.templates.map((t) => [t.id, t]))
-  // Tarefas só são adiadas para frente, então basta olhar do início até hoje.
+  // Puxar para hoje muda a rotina (a ocorrência nasce hoje), então basta olhar do início até hoje.
   const occs = buildOccurrences(data, data.settings.startDate, today)
   const todayItems: DayItem[] = []
   const overdue: DayItem[] = []
@@ -197,8 +202,115 @@ export function describeFrequency(f: Frequency): string {
     case 'biweekly':
       return `A cada 15 dias, ${names[f.weekday]}`
     case 'monthly':
-      return `${f.week}º ${names[f.weekday]} do mês`
+      return f.week >= 5 ? `Último ${names[f.weekday]} do mês` : `${f.week}º ${names[f.weekday]} do mês`
     case 'once':
       return 'Uma vez só'
   }
+}
+
+// ---------- Puxar para hoje e mudar o dia da rotina ----------
+
+/** Quantos dias para frente dá para puxar uma tarefa. */
+export const PULL_DAYS = 14
+
+function stripHistory(f: Frequency): BaseFrequency {
+  const { history: _h, ...rest } = f
+  return rest as BaseFrequency
+}
+
+/**
+ * A mesma rotina, mas caindo em `to` no lugar de `from`. Semanal troca o dia
+ * da semana; quinzenal e mensal passam a contar a partir de `to`.
+ * Retorna null quando não muda nada (diária, extra ou já cai em `to`).
+ */
+export function shiftFrequency(f: Frequency, from: ISODate, to: ISODate): BaseFrequency | null {
+  const cur = stripHistory(f)
+  if (cur.kind === 'daily' || cur.kind === 'once' || occursOn(cur, to)) return null
+  const wdFrom = weekday(from)
+  const wdTo = weekday(to)
+  switch (cur.kind) {
+    case 'weekly': {
+      const weekdays = cur.weekdays.includes(wdFrom) ? cur.weekdays.map((d) => (d === wdFrom ? wdTo : d)) : [...cur.weekdays, wdTo]
+      return { kind: 'weekly', weekdays }
+    }
+    case 'biweekly':
+      return { kind: 'biweekly', weekday: wdTo, anchor: to }
+    case 'monthly': {
+      const week = weekOfMonth(to)
+      // 4ª semana que também é a última vira "último", para não pular mês.
+      const last = addDays(to, 7).slice(5, 7) !== to.slice(5, 7)
+      return { kind: 'monthly', weekday: wdTo, week: last ? 5 : week }
+    }
+  }
+}
+
+/**
+ * Muda o dia da rotina: a tarefa que caía em `from` passa a cair em `to`, e as
+ * próximas seguem a partir dele. Antes de `until` continua valendo a rotina antiga.
+ */
+export function reschedule(
+  t: TaskTemplate,
+  from: ISODate,
+  to: ISODate,
+  until: ISODate,
+  reason: ScheduleChange['reason'],
+  key: string,
+): TaskTemplate | null {
+  const next = shiftFrequency(t.frequency, from, to)
+  if (!next) return null
+  const history = (t.frequency.history ?? []).filter((h) => h.until < until)
+  const change: ScheduleChange = { until, frequency: stripHistory(t.frequency), reason, key, from }
+  return { ...t, frequency: { ...next, history: [...history, change] } }
+}
+
+/** Desfaz a última mudança de dia, se foi esta ocorrência que causou. */
+export function undoReschedule(t: TaskTemplate, key: string, reason: ScheduleChange['reason']): TaskTemplate | null {
+  const history = t.frequency.history ?? []
+  const last = history[history.length - 1]
+  if (!last || last.key !== key || last.reason !== reason) return null
+  const rest = history.slice(0, -1)
+  return { ...t, frequency: rest.length ? { ...last.frequency, history: rest } : { ...last.frequency } }
+}
+
+/** Se esta ocorrência foi puxada para o dia dela, de que dia ela veio. */
+export function pulledFrom(t: TaskTemplate, key: string): ISODate | undefined {
+  const history = t.frequency.history ?? []
+  const last = history[history.length - 1]
+  return last && last.reason === 'pull' && last.key === key ? last.from : undefined
+}
+
+export interface PullCandidate {
+  item: DayItem
+  /** 'pull' muda o dia da rotina; 'move' só traz de volta uma tarefa que tinha sido passada pra frente. */
+  kind: 'pull' | 'move'
+}
+
+/**
+ * O que dá para puxar para hoje: a próxima vez de cada tarefa da rotina nos
+ * próximos dias, e as atrasadas que a reorganização tinha passado pra frente.
+ * Diárias, extras e tarefas que já estão em Hoje ficam de fora.
+ */
+export function pullCandidates(data: HomeData, today: ISODate): PullCandidate[] {
+  const map = new Map(data.templates.map((t) => [t.id, t]))
+  const view = dayView(data, today)
+  const busy = new Set([...view.today, ...view.overdue].filter((i) => isOpen(i.occ)).map((i) => i.task.id))
+  const out: PullCandidate[] = []
+
+  // Já venceram, mas foram passadas para um dia que ainda não chegou.
+  for (const occ of buildOccurrences(data, data.settings.startDate, today)) {
+    const task = map.get(occ.templateId)!
+    if (!isOpen(occ) || occ.plannedDate <= today || !carriesOver(task) || isExtra(task)) continue
+    out.push({ item: { occ, task }, kind: 'move' })
+    busy.add(task.id)
+  }
+
+  const seen = new Set<string>()
+  for (const occ of buildOccurrences(data, addDays(today, 1), addDays(today, PULL_DAYS))) {
+    const task = map.get(occ.templateId)!
+    if (busy.has(task.id) || seen.has(task.id) || !carriesOver(task) || isExtra(task) || !isOpen(occ)) continue
+    seen.add(task.id)
+    if (!shiftFrequency(task.frequency, occ.dueDate, today)) continue
+    out.push({ item: { occ, task }, kind: 'pull' })
+  }
+  return out.sort((a, b) => a.item.occ.plannedDate.localeCompare(b.item.occ.plannedDate) || a.item.task.title.localeCompare(b.item.task.title))
 }

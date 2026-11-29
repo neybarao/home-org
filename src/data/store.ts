@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { todayISO } from '../lib/dates'
+import { addDays, todayISO } from '../lib/dates'
+import { carriesOver, isExtra, occurrenceKey, reschedule, undoReschedule } from '../lib/schedule'
 import { demoData } from '../lib/seed'
 import type { HomeData, Move, OccurrenceState, Person, Settings, TaskTemplate } from '../lib/types'
 import {
@@ -272,12 +273,60 @@ export const actions = {
     patchOcc(key, (s) => ({ ...s, claimedBy: current === me ? null : me }))
   },
 
+  /**
+   * Marca ou desmarca. Feita em outro dia que não o da rotina (atrasada ou
+   * passada pra frente), a rotina muda junto: a próxima vez conta a partir de hoje.
+   * Desmarcar desfaz essa mudança.
+   */
   toggleDone(key: string, me: Person, today: string, current?: Person) {
-    patchOcc(key, (s) =>
-      s.doneBy
-        ? { ...s, doneBy: undefined, doneOn: undefined }
-        : { ...s, claimedBy: current ?? me, doneBy: current ?? me, doneOn: today },
-    )
+    const s = data.occurrences[key] ?? {}
+    const at = key.lastIndexOf('@')
+    const id = key.slice(0, at)
+    const due = key.slice(at + 1)
+    const task = data.templates.find((t) => t.id === id)
+    let changed: TaskTemplate | null = null
+    if (task && s.doneBy) changed = undoReschedule(task, key, 'done')
+    else if (task && !s.doneBy && due !== today && carriesOver(task) && !isExtra(task)) {
+      changed = reschedule(task, due, today, addDays(due > today ? due : today, 1), 'done', key)
+    }
+    const next: OccurrenceState = s.doneBy
+      ? { ...s, doneBy: undefined, doneOn: undefined }
+      : { ...s, claimedBy: current ?? me, doneBy: current ?? me, doneOn: today }
+    commit({
+      ...data,
+      templates: changed ? data.templates.map((t) => (t.id === changed.id ? changed : t)) : data.templates,
+      occurrences: { ...data.occurrences, [key]: next },
+    })
+  },
+
+  /**
+   * Puxa para hoje a próxima vez de uma tarefa da rotina. A rotina muda de dia:
+   * a próxima vez passa a contar a partir de hoje (semanal feita no domingo volta no domingo).
+   */
+  pullToToday(templateId: string, dueDate: string, today: string) {
+    const task = data.templates.find((t) => t.id === templateId)
+    if (!task) return
+    const key = occurrenceKey(templateId, today)
+    const changed = reschedule(task, dueDate, today, today, 'pull', key)
+    if (!changed) return
+    const occurrences = { ...data.occurrences }
+    // Quem tinha assumido a tarefa lá na frente continua com ela.
+    const old = occurrences[occurrenceKey(templateId, dueDate)]
+    occurrences[key] = old?.claimedBy !== undefined ? { claimedBy: old.claimedBy } : {}
+    commit({ ...data, templates: data.templates.map((t) => (t.id === templateId ? changed : t)), occurrences })
+  },
+
+  /** Devolve uma tarefa puxada para o dia da rotina antiga. */
+  returnPull(templateId: string, key: string) {
+    const task = data.templates.find((t) => t.id === templateId)
+    const changed = task && undoReschedule(task, key, 'pull')
+    if (!changed) return
+    commit({ ...data, templates: data.templates.map((t) => (t.id === templateId ? changed : t)) })
+  },
+
+  /** Traz para hoje uma tarefa atrasada que a reorganização tinha passado pra frente. */
+  planToday(key: string, today: string) {
+    patchOcc(key, (s) => ({ ...s, plannedDate: today }))
   },
 
   /** Pula a tarefa (ex.: não tinha lixo). Sai da contagem; desfaz tocando de novo. */

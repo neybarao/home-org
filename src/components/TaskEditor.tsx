@@ -53,8 +53,13 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
     let frequency: Frequency
     if (kind === 'daily') frequency = { kind }
     else if (kind === 'weekly') frequency = { kind, weekdays }
-    else if (kind === 'biweekly') frequency = { kind, weekday: weekdays[0] }
-    else frequency = { kind, week, weekday: weekdays[0] }
+    else if (kind === 'biweekly') {
+      // Mesmo dia de antes: mantém a quinzena (que pode ter mudado ao puxar a tarefa).
+      const prev = task?.frequency.kind === 'biweekly' && task.frequency.weekday === weekdays[0] ? task.frequency.anchor : undefined
+      frequency = prev ? { kind, weekday: weekdays[0], anchor: prev } : { kind, weekday: weekdays[0] }
+    } else frequency = { kind, week, weekday: weekdays[0] }
+    // Mudanças de dia anteriores continuam valendo para o histórico.
+    if (task?.frequency.history?.length) frequency = { ...frequency, history: task.frequency.history }
     actions.saveTemplate({
       id: task?.id ?? `t-${Date.now().toString(36)}`,
       title: title.trim(),
@@ -165,7 +170,7 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
           <div className="mt-5">
             <p className={label}>Qual semana do mês</p>
             <div className="mt-2">
-              <Segmented label="Semana do mês" value={week} onChange={setWeek} options={[1, 2, 3, 4].map((w) => [w, `${w}ª`] as const)} />
+              <Segmented label="Semana do mês" value={week} onChange={setWeek} options={[1, 2, 3, 4, 5].map((w) => [w, w === 5 ? 'Última' : `${w}ª`] as const)} />
             </div>
           </div>
         )}

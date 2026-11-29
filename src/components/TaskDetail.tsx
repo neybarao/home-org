@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { actions, useHome } from '../data/store'
 import { relativeDay, type ISODate } from '../lib/dates'
 import { haptic, withTransition } from '../lib/motion'
-import { describeFrequency, isClosing, isExtra, occurrenceKey } from '../lib/schedule'
+import { describeFrequency, isClosing, isExtra, occurrenceKey, pulledFrom } from '../lib/schedule'
 import { PEOPLE, type Person } from '../lib/types'
 import { Icon } from './Icon'
 import { TaskEditor } from './TaskEditor'
@@ -61,6 +61,9 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
   const late = !done && !skipped && planned < today
   // Pular vale para a rotina (Pra hoje e Ficou pra trás); extra se apaga, fechamento é todo dia.
   const canSkip = !extra && !isClosing(task)
+  // Puxada para hoje e ainda aberta: dá para devolver para o dia antigo.
+  const pulled = pulledFrom(task, key)
+  const canReturn = !!pulled && !done && !skipped
 
   const when = done
     ? `Feita ${state.doneOn ? relativeDay(state.doneOn, today) : ''}`.trim()
@@ -70,7 +73,9 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
       ? `Era pra ${relativeDay(target.dueDate, today)}`
       : planned !== target.dueDate
         ? `Veio de ${relativeDay(target.dueDate, today)}`
-        : `Pra ${relativeDay(planned, today)}`
+        : pulled
+          ? `Puxada de ${relativeDay(pulled, today)}`
+          : `Pra ${relativeDay(planned, today)}`
 
   const tags = [
     task.priority === 'alta' && 'Importante',
@@ -204,6 +209,19 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
             className={`${btn} mt-2 w-full ${soft}`}
           >
             {late ? 'Pular (não precisa mais)' : 'Pular hoje'}
+          </button>
+        )}
+        {canReturn && (
+          <button
+            onClick={() => {
+              haptic()
+              // A tarefa sai de hoje, então a folha fecha junto.
+              close()
+              withTransition(() => actions.returnPull(task.id, key))
+            }}
+            className={`${btn} mt-2 w-full ${soft}`}
+          >
+            Devolver pra {relativeDay(pulled!, today)}
           </button>
         )}
         {!done && !skipped && (

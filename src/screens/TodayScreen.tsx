@@ -5,7 +5,7 @@ import { Avatar, Card, SectionTitle, Switch } from '../components/ui'
 import { actions, useHome } from '../data/store'
 import { haptic, withTransition } from '../lib/motion'
 import { WEEKDAYS, longDate, relativeDay, weekday, type ISODate } from '../lib/dates'
-import { dayView, isClosing, isExtra, isOpen, pickOne, suggestRedistribution, type DayItem } from '../lib/schedule'
+import { PULL_DAYS, dayView, describeFrequency, isClosing, isExtra, isOpen, pickOne, pullCandidates, suggestRedistribution, type DayItem, type PullCandidate } from '../lib/schedule'
 import { PEOPLE, type Person } from '../lib/types'
 
 /** Um sim/não que vale só para o dia de hoje neste aparelho. */
@@ -226,6 +226,7 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
         {skippedToday.map((i) => (
           <TaskRow key={i.occ.key} item={i} me={me} today={today} />
         ))}
+        <PullToToday today={today} />
       </TaskSection>
       )}
 
@@ -545,5 +546,93 @@ function PickOne({ me, today }: { me: Person; today: ISODate }) {
         <p className="px-2 pb-2 text-[15px] text-muted">O que sobrou já está com a outra pessoa ou é do fechamento do dia.</p>
       )}
     </section>
+  )
+}
+
+/**
+ * Puxar para hoje uma tarefa que estava planejada para outro dia (ex.: o
+ * fogão era quinta, mas vão limpar hoje). A rotina muda junto: a próxima vez
+ * passa a contar a partir de hoje.
+ */
+function PullToToday({ today }: { today: ISODate }) {
+  const data = useHome()
+  const [open, setOpen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const items = useMemo(() => (open ? pullCandidates(data, today) : []), [open, data, today])
+
+  useEffect(() => {
+    if (open) dialog.current?.showModal()
+  }, [open])
+
+  const pull = (c: PullCandidate) => {
+    haptic(12)
+    dialog.current?.close()
+    withTransition(() => {
+      if (c.kind === 'pull') actions.pullToToday(c.item.task.id, c.item.occ.dueDate, today)
+      else actions.planToday(c.item.occ.key, today)
+    })
+  }
+
+  return (
+    <li>
+      <button
+        onClick={() => {
+          haptic()
+          setOpen(true)
+        }}
+        className="pop flex w-full items-center gap-3 rounded-[26px] py-3 pr-4 pl-2 text-left text-muted ring-1 ring-line ring-inset"
+      >
+        <span className="grid size-12 shrink-0 place-items-center rounded-full">
+          <Icon name="back" size={20} />
+        </span>
+        <span className="font-semibold">Puxar tarefa pra hoje</span>
+      </button>
+
+      {open && (
+        <dialog
+          ref={dialog}
+          onClose={() => setOpen(false)}
+          aria-labelledby="pull-title"
+          className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[32px] bg-[#f7f4ee] p-0 text-ink backdrop:bg-black/35 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg dark:bg-[#2c3b4d]"
+        >
+          <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 pt-1">
+                <h2 id="pull-title" className="text-[26px] leading-tight font-normal tracking-[-0.02em]">
+                  Puxar pra hoje
+                </h2>
+                <p className="mt-1.5 text-[15px] leading-snug text-muted">
+                  A rotina muda junto: a próxima vez passa a contar a partir de hoje. Se era toda quinta e vocês fizerem hoje, volta no mesmo dia da semana que vem.
+                </p>
+              </div>
+              <button onClick={() => dialog.current?.close()} aria-label="Fechar" className="pop glass-btn grid size-12 shrink-0 place-items-center rounded-full">
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+
+            {items.length === 0 ? (
+              <p className="glass mt-5 rounded-[24px] p-4 text-[15px] text-muted">Nada da rotina para os próximos {PULL_DAYS} dias.</p>
+            ) : (
+              <ul className="glass mt-5 divide-y divide-line overflow-hidden rounded-[24px]">
+                {items.map((c) => (
+                  <li key={c.item.occ.key}>
+                    <button onClick={() => pull(c)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-black/5 dark:active:bg-white/5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block leading-snug font-semibold">{c.item.task.title}</span>
+                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] text-muted">
+                          <span>{c.item.task.room}</span>
+                          <span>{c.kind === 'pull' ? describeFrequency(c.item.task.frequency) : `Era pra ${relativeDay(c.item.occ.dueDate, today)}`}</span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[15px] font-semibold">{relativeDay(c.item.occ.plannedDate, today)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </dialog>
+      )}
+    </li>
   )
 }
