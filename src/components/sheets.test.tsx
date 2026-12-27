@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { house, openApp, saved, savedTask, section, simulateViewTransitions, TODAY } from '../test/app'
 
@@ -208,6 +208,52 @@ describe.each([
       const back = await screen.findByRole('dialog', { name: 'Limpar o fogão' })
       expect(row(back, 'Quem cuida')).toBe('Quem pegar')
       expect(saved()).toEqual(before)
+    })
+  })
+
+  describe('toque fora', () => {
+    // O jsdom não calcula layout: a folha fica da altura 300 para baixo.
+    const tapAt = (sheet: HTMLElement, clientY: number) => {
+      vi.spyOn(sheet, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 300, 390, 544))
+      fireEvent.pointerDown(sheet, { clientX: 100, clientY })
+      fireEvent.click(sheet, { clientX: 100, clientY })
+    }
+
+    it('fecha os detalhes; tocar dentro não fecha', async () => {
+      const { user } = await open()
+      const sheet = await openDetail(user, 'Limpar o fogão')
+      tapAt(sheet, 500)
+      expect(sheet.dataset.closing).toBeUndefined()
+      expect(screen.getByRole('dialog')).toBe(sheet)
+      tapAt(sheet, 100)
+      await noSheet()
+    })
+
+    it('no editor, só pergunta se algo mudou', async () => {
+      const { user } = await open()
+      const before = saved()
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      await user.click(button(await openDetail(user, 'Limpar o fogão'), 'Editar'))
+      const editor = await screen.findByRole('dialog', { name: 'Editar tarefa' })
+      await user.type(within(editor).getByLabelText('O que fazer'), ' hoje')
+
+      tapAt(editor, 100)
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('dialog')).toBe(editor)
+
+      confirm.mockReturnValue(true)
+      tapAt(editor, 100)
+      await noSheet()
+      expect(saved()).toEqual(before)
+    })
+
+    it('no editor sem mudança, fecha direto', async () => {
+      const { user } = await open()
+      const confirm = vi.spyOn(window, 'confirm')
+      await user.click(button(await openDetail(user, 'Limpar o fogão'), 'Editar'))
+      tapAt(await screen.findByRole('dialog', { name: 'Editar tarefa' }), 100)
+      await noSheet()
+      expect(confirm).not.toHaveBeenCalled()
     })
   })
 
