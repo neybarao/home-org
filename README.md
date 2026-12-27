@@ -21,13 +21,15 @@ Publicado em https://neybarao.github.io/home-org/ pelo GitHub Actions a cada pus
 - **Feita em outro dia muda a rotina**: marcar uma tarefa de "Ficou pra trás" (ou passada pra frente) num dia diferente do da rotina passa a rotina para esse dia da semana. Desmarcar desfaz. Diárias e extras não mudam. O histórico de antes fica onde estava (a frequência guarda as versões antigas em `history`, no mesmo jsonb do banco).
 - **Deslizar pra esquerda** numa tarefa de Hoje tira ela só do dia (igual a "Pular hoje"), sem mexer na rotina. Numa tarefa pulada, deslizar traz de volta. Numa extra, apaga (pede confirmação). Feitas e fechamento do dia não deslizam.
 - Tocar numa tarefa em **Hoje** abre os **detalhes**: nota, quando, frequência, quem cuida e quem está com ela, com os botões de marcar como feita, assumir, editar e apagar.
-- **Conquistas**: 20 selos para o casal, em cinco grupos (Primeiros passos, Sequência, Constância, Mãos à obra e Ritmo da casa). Quando vocês ganham uma, ela aparece assim que o app abre, uma de cada vez. A galeria fica em **Progresso**: as ganhas coloridas com a data, as que faltam em cinza com quanto falta. "Dia pleno" é o dia com 100% do Pra hoje e do Fechamento. As de sequência seguem a regra da casa de não punir: dia sem nada planejado não quebra, a galeria mostra a melhor sequência (não um contador que zera) e conquista ganha nunca some.
+- **Conquistas**: 60 selos para o casal, em oito grupos (Primeiros passos, Sequência, Constância, Mãos à obra, Ritmo da casa, Cantos da casa, A dois e Calendário). Quando vocês ganham uma, ela aparece assim que o app abre, uma de cada vez. A galeria fica em **Progresso**: as ganhas coloridas com a data, as que faltam em cinza com quanto falta. "Dia pleno" é o dia com 100% do Pra hoje e do Fechamento. As de sequência seguem a regra da casa de não punir: dia sem nada planejado não quebra, a galeria mostra a melhor sequência (não um contador que zera) e conquista ganha nunca some.
 - **Tarefas da casa** começa com uma sugestão de rotina e tudo é editável.
 
 ### Conquistas por dentro
 
-- As regras ficam em `src/lib/badges.ts` (lista, metas e cálculo) e os desenhos em `src/components/BadgeArt.tsx` (SVG, só cores da marca). Para criar uma conquista nova, acrescente uma linha em `BADGES`, um tema em `THEMES` e uma ilustração em `ART`.
+- As regras ficam em `src/lib/badges.ts` (lista, metas e cálculo) e os desenhos em `src/components/BadgeArt.tsx` (SVG, só cores da marca). As 40 da segunda leva ficam em `badgeArt2.tsx`, e a paleta e as peças comuns em `badgeParts.tsx`. Para criar uma conquista nova, acrescente uma linha em `BADGES`, um tema em `THEMES` e uma ilustração em `ART`.
 - Tudo sai do histórico que os dois celulares já dividem, então não tem tabela nova no banco. Cada celular guarda no localStorage (`home-org:badges`) as que já ganhou e as que já comemorou.
+- As de **Cantos da casa** reconhecem o canto pelo nome do cômodo da tarefa (`cornersOf` em `badges.ts`). Se um cômodo ganhar um nome bem diferente (ex.: "Lavanderia" virar "Fundos"), acrescente a palavra ali.
+- As de **A dois** só olham se os dois participaram. Não comparam quem fez mais.
 - Antes da primeira leitura do Supabase o app não comemora nada, para os dados de exemplo não liberarem conquistas.
 
 ## Estado atual
