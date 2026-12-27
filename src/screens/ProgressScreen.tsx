@@ -5,7 +5,7 @@ import { Rings } from '../components/Rings'
 import { Avatar, Card, SectionTitle } from '../components/ui'
 import { useHome } from '../data/store'
 import { addDays, endOfWeek, fromISO, startOfWeek, WEEKDAYS, weekday, type ISODate } from '../lib/dates'
-import { haptic, withTransition } from '../lib/motion'
+import { haptic } from '../lib/motion'
 import { dayProgress, hasWeekBefore, ratio, weekDays, weekProgress, type Ring } from '../lib/progress'
 import type { DayItem } from '../lib/schedule'
 import { PEOPLE } from '../lib/types'
@@ -36,6 +36,12 @@ export function ProgressScreen({ today }: { today: ISODate }) {
   const [selected, setSelected] = useState<ISODate>(today)
   // Os anéis grandes só abrem quando tocam num dia. De cara, a faixa da semana já conta a história.
   const [expanded, setExpanded] = useState(false)
+  // Conta as aberturas, para os anéis encherem de novo a cada uma (e não ao fechar).
+  const [opened, setOpened] = useState(0)
+  const toggle = (open: boolean) => {
+    if (open && !expanded) setOpened((n) => n + 1)
+    setExpanded(open)
+  }
   const days = useMemo(() => weekDays(selected), [selected])
   const week = useMemo(() => days.map((d) => dayProgress(data, d, today)), [data, days, today])
   const day = week.find((p) => p.date === selected)!
@@ -47,7 +53,7 @@ export function ProgressScreen({ today }: { today: ISODate }) {
     haptic()
     const target = addDays(selected, dir * 7)
     // Na semana atual, cai em hoje; nas outras, no mesmo dia da semana, sem passar de hoje.
-    withTransition(() => setSelected(startOfWeek(target) === startOfWeek(today) || target > today ? today : target))
+    setSelected(startOfWeek(target) === startOfWeek(today) || target > today ? today : target)
   }
 
   const dayName = selected === today ? 'hoje' : WEEKDAYS[weekday(selected)].toLowerCase()
@@ -89,13 +95,11 @@ export function ProgressScreen({ today }: { today: ISODate }) {
                   onClick={() => {
                     if (p.empty) return
                     haptic()
-                    withTransition(() => {
-                      if (isSel) setExpanded((e) => !e)
-                      else {
-                        setSelected(p.date)
-                        setExpanded(true)
-                      }
-                    })
+                    if (isSel) toggle(!expanded)
+                    else {
+                      setSelected(p.date)
+                      toggle(true)
+                    }
                   }}
                   aria-pressed={isSel}
                   aria-expanded={isSel ? expanded : undefined}
@@ -116,10 +120,12 @@ export function ProgressScreen({ today }: { today: ISODate }) {
           })}
         </ol>
 
-        {expanded && (
-        <div className="rise mt-5 flex justify-center" style={{ viewTransitionName: 'big-rings' }}>
+        {/* Abre e fecha pela altura, então o que vem embaixo desce e sobe junto. */}
+        <div className={`fold ${expanded ? 'is-open' : ''}`} inert={!expanded}>
+        <div className="flex min-h-0 justify-center overflow-hidden">
+        <div className="px-3 pt-6 pb-3">
           <Rings
-            key={selected}
+            key={`${selected}-${opened}`}
             values={[ratio(day.today), ratio(day.closing), ratio(day.extra)]}
             size={210}
             stroke={22}
@@ -127,7 +133,8 @@ export function ProgressScreen({ today }: { today: ISODate }) {
             label={`Pra hoje: ${day.today.done} de ${day.today.total}. Fechamento: ${day.closing.done} de ${day.closing.total}. Extras: ${day.extra.done} de ${day.extra.total}.`}
           />
         </div>
-        )}
+        </div>
+        </div>
 
         <div className="mt-4 grid grid-cols-3 gap-3">
           <Stat label="Pra hoje" unit="tarefas" ring={day.today} color="var(--ring-1)" />
@@ -138,7 +145,7 @@ export function ProgressScreen({ today }: { today: ISODate }) {
         <p className="tabular mt-4 border-t border-[var(--ring-line)] pt-3 text-[13px] opacity-70">
           Na semana: {weekRing.done} de {weekRing.total} tarefas semanais e mensais feitas
         </p>
-        {!expanded && <p className="mt-1 text-[12px] opacity-50">Toque num dia para ver os anéis maiores.</p>}
+        {!expanded && <p className="mt-1 text-[12px] opacity-70">Toque num dia para ver os anéis maiores.</p>}
       </section>
       </div>
 
@@ -165,7 +172,7 @@ function Stat({ label, unit, ring, color }: { label: string; unit: string; ring:
         {done}
         <span className="opacity-60">/{ring.total}</span>
       </p>
-      <p className="mt-1 text-[12px] opacity-60">{unit}</p>
+      <p className="mt-1 text-[12px] opacity-70">{unit}</p>
     </div>
   )
 }

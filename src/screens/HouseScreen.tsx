@@ -21,8 +21,8 @@ export function HouseScreen() {
     <div>
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-[2.125rem] leading-none font-light tracking-[-0.03em] text-ink">Tarefas</h1>
-        <button onClick={() => setEditing('new')} aria-label="Nova tarefa" className="pop grid size-14 place-items-center rounded-full bg-solid text-on-solid">
-          <Icon name="plus" />
+        <button onClick={() => setEditing('new')} aria-label="Nova tarefa" className="pop glass-edge grid size-11 place-items-center rounded-full bg-solid text-on-solid">
+          <Icon name="plus" size={20} />
         </button>
       </header>
       <p className="mt-3 px-1 text-[15px] text-muted">
@@ -30,7 +30,7 @@ export function HouseScreen() {
       </p>
 
       {rooms.map(([room, tasks]) => (
-        <section key={room} className="mt-7">
+        <section key={room} data-flip={`room-${room}`} className="mt-7">
           <SectionTitle>{room}</SectionTitle>
           <Card className="overflow-hidden">
             <ul className="divide-y divide-line">

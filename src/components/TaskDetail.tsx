@@ -5,7 +5,8 @@ import { haptic, withTransition } from '../lib/motion'
 import { describeFrequency, isClosing, isExtra, occurrenceKey, pulledFrom } from '../lib/schedule'
 import { PEOPLE, type Person } from '../lib/types'
 import { Icon } from './Icon'
-import { TaskEditor } from './TaskEditor'
+import { Sheet, type SheetHandle } from './Sheet'
+import { TaskForm } from './TaskEditor'
 import { Avatar } from './ui'
 
 /** Qual ocorrência abrir: a tarefa e o dia em que ela vence. */
@@ -31,12 +32,14 @@ export function TaskDetailHost({ me, today, children }: { me: Person; today: ISO
 
 function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: Person; today: ISODate; onClose: () => void }) {
   const data = useHome()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const sheet = useRef<SheetHandle>(null)
   const [editing, setEditing] = useState(false)
-
-  useEffect(() => {
-    if (!editing) dialog.current?.showModal()
-  }, [editing])
+  // Só para a volta do editor também entrar com o fade de troca.
+  const [edited, setEdited] = useState(false)
+  const edit = () => {
+    setEditing(true)
+    setEdited(true)
+  }
 
   const task = data.templates.find((t) => t.id === target.templateId)
   // Apagada (aqui ou no outro celular): fecha sozinha.
@@ -44,11 +47,6 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
     if (!task) onClose()
   }, [task, onClose])
   if (!task) return null
-
-  if (editing) {
-    const rooms = [...new Set(data.templates.filter((t) => !isExtra(t)).map((t) => t.room))]
-    return <TaskEditor task={task} rooms={rooms} onClose={() => setEditing(false)} />
-  }
 
   const key = occurrenceKey(task.id, target.dueDate)
   const state = data.occurrences[key] ?? {}
@@ -83,29 +81,34 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
     isClosing(task) && 'Fechamento do dia',
   ].filter(Boolean) as string[]
 
-  const close = () => dialog.current?.close()
+  const close = () => sheet.current?.close() ?? Promise.resolve()
 
   const remove = () => {
     const msg = extra ? `Apagar a tarefa extra "${task.title}"?` : `Apagar "${task.title}" da rotina? Ela some de todos os dias e o histórico dela também.`
     if (!window.confirm(msg)) return
-    withTransition(() => {
+    // Fecha primeiro, para dar para ver a tarefa saindo da lista.
+    void close().then(() => withTransition(() => {
       if (extra) actions.removeExtra(task.id)
       else actions.deleteTemplate(task.id)
-    })
+    }))
   }
 
   const claimLabel = !claimedBy ? 'Assumir' : claimedBy === me ? 'Soltar' : `Pegar de ${PEOPLE[claimedBy].name}`
   const btn = 'pop h-12 rounded-full font-semibold'
   const soft = 'bg-white/80 ring-1 ring-black/5 dark:bg-white/[0.08] dark:ring-white/10'
 
+  if (editing) {
+    const rooms = [...new Set(data.templates.filter((t) => !isExtra(t)).map((t) => t.room))]
+    const back = () => setEditing(false)
+    return (
+      <Sheet ref={sheet} view="edit" labelledBy="editor-title" onClose={onClose} onBack={back}>
+        <TaskForm task={task} rooms={rooms} onDone={back} close={close} />
+      </Sheet>
+    )
+  }
+
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="detail-title"
-      className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[32px] bg-[#f7f4ee] p-0 text-ink backdrop:bg-black/35 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg dark:bg-[#2c3b4d]"
-    >
-      <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+    <Sheet ref={sheet} view={edited ? 'back' : 'main'} labelledBy="detail-title" onClose={onClose}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 pt-1">
             <p className="text-[13px] font-medium text-muted">{extra ? 'Tarefa extra' : task.room}</p>
@@ -113,7 +116,7 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
               {task.title}
             </h2>
           </div>
-          <button onClick={close} aria-label="Fechar" className="pop glass-btn grid size-12 shrink-0 place-items-center rounded-full">
+          <button onClick={() => void close()} aria-label="Fechar" className="pop glass-btn grid size-12 shrink-0 place-items-center rounded-full">
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -128,19 +131,19 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
           </div>
         )}
 
-        <section className="glass mt-5 rounded-[24px] p-4">
+        <section data-flip="note" className="glass mt-5 rounded-[24px] p-4">
           <p className="text-[13px] font-medium text-muted">Nota</p>
           {task.note ? (
             <p className="mt-1 text-[16px] leading-relaxed whitespace-pre-line">{task.note}</p>
           ) : (
-            <button onClick={() => setEditing(true)} className="mt-1 text-[15px] font-semibold underline underline-offset-4">
+            <button onClick={edit} className="mt-1 text-[15px] font-semibold underline underline-offset-4">
               Adicionar nota
             </button>
           )}
         </section>
 
-        <dl className="glass mt-2 divide-y divide-line rounded-[24px] text-[15px]">
-          <Row label="Quando" value={<span className={late ? 'font-semibold text-late' : ''}>{when}</span>} />
+        <dl data-flip="facts" className="glass mt-2 divide-y divide-line rounded-[24px] text-[15px]">
+          <Row label="Quando" value={<Swap id={when}><span className={late ? 'font-semibold text-late' : ''}>{when}</span></Swap>} />
           <Row label="Frequência" value={extra ? 'Uma vez só' : describeFrequency(task.frequency)} />
           <Row label="Quem cuida" value={task.owner ? PEOPLE[task.owner].name : 'Quem pegar'} />
           {skipped && (
@@ -158,14 +161,16 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
             <Row
               label="Agora com"
               value={
-                claimedBy ? (
-                  <span className="flex items-center gap-2">
-                    <Avatar person={claimedBy} size={24} />
-                    {PEOPLE[claimedBy].name}
-                  </span>
-                ) : (
-                  'Ninguém ainda'
-                )
+                <Swap id={claimedBy ?? 'free'}>
+                  {claimedBy ? (
+                    <span className="flex items-center gap-2">
+                      <Avatar person={claimedBy} size={24} />
+                      {PEOPLE[claimedBy].name}
+                    </span>
+                  ) : (
+                    'Ninguém ainda'
+                  )}
+                </Swap>
               }
             />
           )}
@@ -184,6 +189,7 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
 
         {skipped ? (
           <button
+            data-flip="main"
             onClick={() => withTransition(() => actions.toggleSkip(key, me, today))}
             className={`${btn} mt-5 w-full bg-solid text-[16px] text-on-solid`}
           >
@@ -191,17 +197,19 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
           </button>
         ) : (
         <button
+          data-flip="main"
           onClick={() => {
             if (!done) haptic(12)
             withTransition(() => actions.toggleDone(key, me, today, claimedBy))
           }}
           className={`${btn} mt-5 w-full bg-solid text-[16px] text-on-solid`}
         >
-          {done ? 'Desmarcar' : 'Marcar como feita'}
+          <Swap id={String(done)}>{done ? 'Desmarcar' : 'Marcar como feita'}</Swap>
         </button>
         )}
         {!done && !skipped && canSkip && (
           <button
+            data-flip="skip"
             onClick={() => {
               haptic()
               withTransition(() => actions.toggleSkip(key, me, today))
@@ -213,11 +221,11 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
         )}
         {canReturn && (
           <button
+            data-flip="return"
             onClick={() => {
               haptic()
-              // A tarefa sai de hoje, então a folha fecha junto.
-              close()
-              withTransition(() => actions.returnPull(task.id, key))
+              // A tarefa sai de hoje: a folha desce e a lista se arruma.
+              void close().then(() => withTransition(() => actions.returnPull(task.id, key)))
             }}
             className={`${btn} mt-2 w-full ${soft}`}
           >
@@ -226,25 +234,25 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
         )}
         {!done && !skipped && (
           <button
+            data-flip="claim"
             onClick={() => {
               haptic()
               withTransition(() => actions.claim(key, me, claimedBy))
             }}
             className={`${btn} mt-2 w-full ${soft}`}
           >
-            {claimLabel}
+            <Swap id={claimLabel}>{claimLabel}</Swap>
           </button>
         )}
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button onClick={() => setEditing(true)} className={`${btn} ${soft}`}>
+        <div data-flip="edit" className="mt-2 grid grid-cols-2 gap-2">
+          <button onClick={edit} className={`${btn} text-muted`}>
             Editar
           </button>
-          <button onClick={remove} className={`${btn} ${soft} text-late`}>
+          <button onClick={remove} className={`${btn} text-late`}>
             Apagar
           </button>
         </div>
-      </div>
-    </dialog>
+    </Sheet>
   )
 }
 
@@ -254,5 +262,17 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="text-muted">{label}</dt>
       <dd className="text-right font-medium">{value}</dd>
     </div>
+  )
+}
+
+/** Texto que troca no lugar: o novo entra com um fade curto. Na primeira vez, fica parado. */
+function Swap({ id, children }: { id: string; children: React.ReactNode }) {
+  const first = useRef(id)
+  const changed = useRef(false)
+  if (first.current !== id) changed.current = true
+  return (
+    <span key={id} className={`inline-block ${changed.current ? 'swap-in' : ''}`}>
+      {children}
+    </span>
   )
 }

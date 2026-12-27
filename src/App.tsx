@@ -99,7 +99,7 @@ function Main({
       {/* Conquista nova aparece por cima de qualquer aba. */}
       <BadgeCelebration today={today} />
       {/* A página entra com um fade curto; a navegação anima sozinha (sem View Transition). */}
-      <main key={tab} className="tab-in flex-1 px-4 pt-[max(env(safe-area-inset-top),1.25rem)] pb-32">
+      <main key={tab} data-flip-root className="tab-in relative flex-1 px-4 pt-[max(env(safe-area-inset-top),1.25rem)] pb-32">
         {tab === 'hoje' && (
           <TaskDetailHost me={me} today={today}>
             <TodayScreen me={me} today={today} />
