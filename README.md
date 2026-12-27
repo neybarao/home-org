@@ -83,8 +83,10 @@ Os dois só rodam depois que o `.env.production` existir. O GitHub pode desligar
 ```bash
 npm install
 npm run dev     # servidor local
-npm test        # testes da lógica de agenda
+npm test        # testes da agenda, da sincronização e das telas
 npm run build
 ```
+
+Os testes de tela (`*.test.tsx`) abrem o app inteiro num navegador simulado (jsdom), com uma casa de exemplo e a data fixa em `src/test/app.tsx`. Eles tocam nos botões como uma pessoa e conferem o que aparece e o que fica salvo, não cores, medidas nem animações. Nenhum teste fala com o Supabase: as chaves ficam vazias e qualquer acesso à rede derruba o teste. O deploy só publica se todos passarem.
 
 Stack: Vite, React, TypeScript, Tailwind e vite-plugin-pwa.

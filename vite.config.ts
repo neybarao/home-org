@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -13,6 +13,11 @@ export default defineConfig({
   define: {
     __BUILD_TIME__: JSON.stringify(BUILD_TIME),
     __BUILD_SHA__: JSON.stringify(BUILD_SHA),
+  },
+  test: {
+    // Os testes nunca falam com o banco da casa, mesmo com um .env.local na máquina.
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_KEY: '' },
+    setupFiles: ['src/test/no-network.ts'],
   },
   plugins: [
     react(),
