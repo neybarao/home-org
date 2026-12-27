@@ -41,7 +41,7 @@ describe('abrir o app', () => {
     await user.click(screen.getByRole('button', { name: 'Marcar como feita: Limpar o fogão' }))
     const dialog = await screen.findByRole('dialog', {}, { timeout: 3000 })
     expect(within(dialog).getByText(/^Nova conquista/)).toBeTruthy()
-    await user.click(within(dialog).getByRole('button', { name: 'Que bom!' }))
+    await user.click(within(dialog).getByRole('button', { name: /^(Que bom!|Ver depois na galeria)$/ }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     await reopenApp()
