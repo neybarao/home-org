@@ -1,8 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { canAnimate, EASE } from '../lib/motion'
 
-/** Igual à duração de .sheet[data-closing] no index.css. */
-const CLOSE_MS = 240
+/** Um pouco mais que os 240ms de .sheet[data-closing], para não cortar o fim da descida. */
+const CLOSE_MS = 280
 
 export interface SheetHandle {
   /** Desce a folha e só então fecha. Resolve quando ela já saiu da tela. */

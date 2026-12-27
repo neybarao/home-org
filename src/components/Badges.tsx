@@ -47,14 +47,14 @@ export function BadgeCelebration({ today }: { today: ISODate }) {
 
   const close = () => {
     if (dialog.current) dialog.current.dataset.closing = ''
-    // Mesma duração da saída em .badge-celebrate[data-closing].
+    // Um pouco mais que os 220ms de .badge-celebrate[data-closing], para não cortar o fim.
     window.setTimeout(
       () => {
         markSeen(queue)
         dialog.current?.close()
         setQueue([])
       },
-      canAnimate() ? 220 : 0,
+      canAnimate() ? 250 : 0,
     )
   }
   const next = () => {
