@@ -18,6 +18,7 @@ beforeAll(() => {
 
 // Banco falso em memória.
 let db: HomeData
+let pushFails = false
 let onRemote: ((c: unknown) => void) | null = null
 vi.mock('./supabase', () => ({ supabase: {}, appUrl: () => '', linkError: null }))
 vi.mock('./remote', async (orig) => {
@@ -26,6 +27,7 @@ vi.mock('./remote', async (orig) => {
     ...real,
     fetchAll: async () => structuredClone(db),
     pushDiff: async (d: import('./remote').Diff) => {
+      if (pushFails) throw new Error('Failed to fetch')
       db = real.applyDiff(db, structuredClone(d))
     },
     subscribe: (fn: (c: unknown) => void) => {
@@ -60,6 +62,31 @@ describe('store sincronizado', () => {
     store.syncNow()
     await tick()
     expect((JSON.parse(mem.get('home-org:data')!) as HomeData).settings.dailyLimit).toBe(5)
+    stopSync()
+  })
+
+  it('o que mudou sem internet sobe quando ela volta, sem perder o que o outro fez', async () => {
+    const { actions, startSync, stopSync, syncNow } = await import('./store')
+    startSync()
+    await tick()
+
+    pushFails = true
+    actions.claim('roupa@2026-11-26', 'ney')
+    await tick()
+    expect(db.occurrences['roupa@2026-11-26']).toBeUndefined()
+
+    // Enquanto isso, no outro celular: mexeu na mesma tarefa e completou outra.
+    db.occurrences['roupa@2026-11-26'] = { claimedBy: 'cleide' }
+    onRemote?.({ table: 'occurrences', deleted: false, key: 'roupa@2026-11-26', state: { claimedBy: 'cleide' } })
+    db.occurrences['mochila@2026-11-26'] = { doneBy: 'cleide', doneOn: '2026-11-26' }
+
+    pushFails = false
+    await syncNow()
+    const local = JSON.parse(mem.get('home-org:data')!) as HomeData
+    for (const side of [local, db]) {
+      expect(side.occurrences['roupa@2026-11-26']).toEqual({ claimedBy: 'ney' })
+      expect(side.occurrences['mochila@2026-11-26']).toEqual({ doneBy: 'cleide', doneOn: '2026-11-26' })
+    }
     stopSync()
   })
 })
