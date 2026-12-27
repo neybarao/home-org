@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { actions } from '../data/store'
 import { WEEKDAYS_SHORT, todayISO } from '../lib/dates'
 import { PEOPLE, type Frequency, type Person, type TaskTemplate } from '../lib/types'
@@ -12,13 +12,17 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0] // segunda a domingo
 // 'extra' = tarefa de uma vez, só pra hoje (frequência 'once').
 type Kind = Exclude<Frequency['kind'], 'once'> | 'extra'
 
+/** Fechar sem querer (toque fora, arrasto) não joga fora o que foi mudado sem perguntar. */
+export const confirmDiscard = (dirty: RefObject<boolean>) => !dirty.current || window.confirm('Sair sem salvar as mudanças?')
+
 /** O editor numa folha só dele (aba Tarefas). Nos detalhes, o TaskForm entra na folha que já está aberta. */
 export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null; rooms: string[]; onClose: () => void }) {
   const sheet = useRef<SheetHandle>(null)
+  const dirty = useRef(false)
   const close = () => sheet.current?.close() ?? Promise.resolve()
   return (
-    <Sheet ref={sheet} labelledBy="editor-title" onClose={onClose}>
-      <TaskForm task={task} rooms={rooms} onDone={() => void close()} close={close} />
+    <Sheet ref={sheet} labelledBy="editor-title" onClose={onClose} canLeave={() => confirmDiscard(dirty)}>
+      <TaskForm task={task} rooms={rooms} onDone={() => void close()} close={close} dirty={dirty} />
     </Sheet>
   )
 }
@@ -28,6 +32,7 @@ export function TaskForm({
   rooms,
   onDone,
   close,
+  dirty,
 }: {
   task: TaskTemplate | null
   rooms: string[]
@@ -35,6 +40,8 @@ export function TaskForm({
   onDone: () => void
   /** Fecha a folha inteira (ao apagar não há para onde voltar). */
   close: () => Promise<void>
+  /** Avisa a folha se há mudança não salva. */
+  dirty: RefObject<boolean>
 }) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [room, setRoom] = useState(task?.room ?? '')
@@ -50,6 +57,15 @@ export function TaskForm({
   const [owner, setOwner] = useState<Person | ''>(task?.owner ?? '')
   const [note, setNote] = useState(task?.note ?? '')
   const [error, setError] = useState<string | null>(null)
+
+  const fields = JSON.stringify([title, room, kind, weekdays, week, important, special, active, closing, owner, note])
+  const [initial] = useState(fields)
+  useEffect(() => {
+    dirty.current = fields !== initial
+    return () => {
+      dirty.current = false
+    }
+  }, [dirty, fields, initial])
 
   // Os campos mudam com a frequência; os que ficam deslizam até o lugar novo.
   const chooseKind = (k: Kind) =>

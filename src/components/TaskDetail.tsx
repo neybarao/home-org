@@ -6,7 +6,7 @@ import { describeFrequency, isClosing, isExtra, occurrenceKey, pulledFrom } from
 import { PEOPLE, type Person } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet, type SheetHandle } from './Sheet'
-import { TaskForm } from './TaskEditor'
+import { confirmDiscard, TaskForm } from './TaskEditor'
 import { Avatar, Swap } from './ui'
 
 /** Qual ocorrência abrir: a tarefa e o dia em que ela vence. */
@@ -33,6 +33,7 @@ export function TaskDetailHost({ me, today, children }: { me: Person; today: ISO
 function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: Person; today: ISODate; onClose: () => void }) {
   const data = useHome()
   const sheet = useRef<SheetHandle>(null)
+  const dirty = useRef(false)
   const [editing, setEditing] = useState(false)
   // Só para a volta do editor também entrar com o fade de troca.
   const [edited, setEdited] = useState(false)
@@ -107,8 +108,8 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
     const rooms = [...new Set(data.templates.filter((t) => !isExtra(t)).map((t) => t.room))]
     const back = () => setEditing(false)
     return (
-      <Sheet ref={sheet} view="edit" labelledBy="editor-title" onClose={onClose} onBack={back}>
-        <TaskForm task={task} rooms={rooms} onDone={back} close={close} />
+      <Sheet ref={sheet} view="edit" labelledBy="editor-title" onClose={onClose} onBack={back} canLeave={() => confirmDiscard(dirty)}>
+        <TaskForm task={task} rooms={rooms} onDone={back} close={close} dirty={dirty} />
       </Sheet>
     )
   }
