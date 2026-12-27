@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Sheet, type SheetHandle } from '../components/Sheet'
 import { TaskRow } from '../components/TaskRow'
-import { Avatar, Card, SectionTitle, SegPill, Switch } from '../components/ui'
+import { Avatar, Card, SectionTitle, SegPill, Swap, Switch } from '../components/ui'
 import { actions, useHome } from '../data/store'
 import { haptic, withTransition } from '../lib/motion'
 import { WEEKDAYS, longDate, relativeDay, weekday, type ISODate } from '../lib/dates'
@@ -121,7 +121,7 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
           checked={solo}
           onChange={(v) => {
             haptic()
-            setSolo(v)
+            withTransition(() => setSolo(v))
           }}
         />
       </label>
@@ -134,9 +134,9 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
       {data.settings.showSummary && <Summary items={[...regularToday, ...overdue]} />}
 
       {justMoved !== null && (
-        <p role="status" className="rise glass mt-3 flex items-center justify-between rounded-[22px] px-4 py-3 text-[15px]">
+        <p role="status" data-flip="just-moved" className="rise glass mt-3 flex items-center justify-between rounded-[22px] px-4 py-3 text-[15px]">
           {justMoved === 1 ? '1 tarefa foi reorganizada.' : `${justMoved} tarefas foram reorganizadas.`}
-          <button className="font-semibold underline underline-offset-4" onClick={() => setJustMoved(null)}>
+          <button className="font-semibold underline underline-offset-4" onClick={() => withTransition(() => setJustMoved(null))}>
             Ok
           </button>
         </p>
@@ -309,7 +309,9 @@ function FilterBar({
             onClick={() => !on && onChange(f)}
             className={`pop relative flex flex-col items-center rounded-[18px] px-1 py-1.5 ${on ? 'text-ink' : 'text-muted'}`}
           >
-            <span className={`tabular relative text-[19px] leading-tight ${on ? 'font-semibold' : 'font-medium'}`}>{n}</span>
+            <span className={`tabular relative text-[19px] leading-tight ${on ? 'font-semibold' : 'font-medium'}`}>
+              <Swap id={String(n)}>{n}</Swap>
+            </span>
             <span className={`relative truncate text-[12px] ${on ? 'font-semibold' : ''}`}>{label}</span>
           </button>
         )

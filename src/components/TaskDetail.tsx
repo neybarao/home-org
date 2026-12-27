@@ -7,7 +7,7 @@ import { PEOPLE, type Person } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet, type SheetHandle } from './Sheet'
 import { TaskForm } from './TaskEditor'
-import { Avatar } from './ui'
+import { Avatar, Swap } from './ui'
 
 /** Qual ocorrência abrir: a tarefa e o dia em que ela vence. */
 export interface DetailTarget {
@@ -41,11 +41,17 @@ function TaskDetail({ target, me, today, onClose }: { target: DetailTarget; me: 
     setEdited(true)
   }
 
-  const task = data.templates.find((t) => t.id === target.templateId)
-  // Apagada (aqui ou no outro celular): fecha sozinha.
+  const live = data.templates.find((t) => t.id === target.templateId)
+  // Apagada no outro celular: a folha desce sozinha, ainda com o que estava mostrando.
+  const [last, setLast] = useState(live)
+  if (live && live !== last) setLast(live)
+  const task = live ?? last
+  const gone = !live
   useEffect(() => {
-    if (!task) onClose()
-  }, [task, onClose])
+    if (!gone) return
+    if (sheet.current) void sheet.current.close()
+    else onClose()
+  }, [gone, onClose])
   if (!task) return null
 
   const key = occurrenceKey(task.id, target.dueDate)
@@ -262,17 +268,5 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="text-muted">{label}</dt>
       <dd className="text-right font-medium">{value}</dd>
     </div>
-  )
-}
-
-/** Texto que troca no lugar: o novo entra com um fade curto. Na primeira vez, fica parado. */
-function Swap({ id, children }: { id: string; children: React.ReactNode }) {
-  const first = useRef(id)
-  const changed = useRef(false)
-  if (first.current !== id) changed.current = true
-  return (
-    <span key={id} className={`inline-block ${changed.current ? 'swap-in' : ''}`}>
-      {children}
-    </span>
   )
 }

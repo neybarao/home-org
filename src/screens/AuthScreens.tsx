@@ -6,8 +6,8 @@ const secondary = 'pop h-12 w-full rounded-full font-semibold text-muted'
 
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col justify-end px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-[max(env(safe-area-inset-bottom),3rem)]">
-      <h1 className="text-[2.25rem] leading-[1.1] font-light tracking-[-0.03em]">{title}</h1>
+    <div className="tab-in mx-auto flex min-h-dvh max-w-lg flex-col justify-end px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-[max(env(safe-area-inset-bottom),3rem)]">
+      <h1 key={title} className="swap-in text-[2.25rem] leading-[1.1] font-light tracking-[-0.03em]">{title}</h1>
       {children}
     </div>
   )
@@ -16,7 +16,7 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
 function ErrorText({ children }: { children?: string | null }) {
   if (!children) return null
   return (
-    <p role="alert" className="mt-3 px-1 text-[14px] text-late">
+    <p role="alert" className="swap-in mt-3 px-1 text-[14px] text-late">
       {children}
     </p>
   )

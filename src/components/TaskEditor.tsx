@@ -63,15 +63,20 @@ export function TaskForm({
     else setWeekdays([d])
   }
 
+  // O aviso empurra os botões, então entra com a mesma animação do resto.
+  const fail = (msg: string) => withTransition(() => setError(msg))
+
   const save = () => {
-    if (!title.trim()) return setError('Dê um nome para a tarefa.')
+    if (!title.trim()) return fail('Dê um nome para a tarefa.')
     if (kind === 'extra') {
-      if (task) actions.saveTemplate({ ...task, title: title.trim(), owner: owner || undefined, note: note.trim() || undefined })
-      else actions.addExtra(title, todayISO(), owner || undefined, note)
+      withTransition(() => {
+        if (task) actions.saveTemplate({ ...task, title: title.trim(), owner: owner || undefined, note: note.trim() || undefined })
+        else actions.addExtra(title, todayISO(), owner || undefined, note)
+      })
       return onDone()
     }
-    if (!room.trim()) return setError('Diga em que parte da casa ela fica.')
-    if (kind !== 'daily' && weekdays.length === 0) return setError('Escolha pelo menos um dia da semana.')
+    if (!room.trim()) return fail('Diga em que parte da casa ela fica.')
+    if (kind !== 'daily' && weekdays.length === 0) return fail('Escolha pelo menos um dia da semana.')
     let frequency: Frequency
     if (kind === 'daily') frequency = { kind }
     else if (kind === 'weekly') frequency = { kind, weekdays }
@@ -82,7 +87,7 @@ export function TaskForm({
     } else frequency = { kind, week, weekday: weekdays[0] }
     // Mudanças de dia anteriores continuam valendo para o histórico.
     if (task?.frequency.history?.length) frequency = { ...frequency, history: task.frequency.history }
-    actions.saveTemplate({
+    withTransition(() => actions.saveTemplate({
       id: task?.id ?? `t-${Date.now().toString(36)}`,
       title: title.trim(),
       room: room.trim(),
@@ -94,7 +99,7 @@ export function TaskForm({
       closing: kind === 'daily' && closing ? true : undefined,
       owner: owner || undefined,
       note: note.trim() || undefined,
-    })
+    }))
     onDone()
   }
 
@@ -200,7 +205,7 @@ export function TaskForm({
             <Segmented
               label="Quem cuida"
               value={owner}
-              onChange={setOwner}
+              onChange={(o) => withTransition(() => setOwner(o))}
               options={[['', 'Quem pegar'], ...(Object.keys(PEOPLE) as Person[]).map((p) => [p, PEOPLE[p].name] as const)]}
             />
           </div>
@@ -213,7 +218,7 @@ export function TaskForm({
         <div data-flip="toggles" className="glass mt-5 divide-y divide-line rounded-[24px]">
           <Toggle label="Importante" hint="Vai primeiro quando o dia estiver cheio." checked={important} onChange={setImportant} />
           {kind === 'daily' && (
-            <Toggle label="Fechamento do dia" hint="Rotina antes de dormir. Fica fora do limite." checked={closing} onChange={setClosing} />
+            <Toggle label="Fechamento do dia" hint="Rotina antes de dormir. Fica fora do limite." checked={closing} onChange={(v) => withTransition(() => setClosing(v))} />
           )}
           {!(kind === 'daily' && closing) && (
             <Toggle label="Tarefa especial" hint="Grande demais para o dia. Fica fora do limite." checked={special} onChange={setSpecial} />
@@ -223,7 +228,7 @@ export function TaskForm({
         )}
 
         {error && (
-          <p role="alert" className="mt-4 px-1 font-semibold text-late">
+          <p role="alert" data-flip="error" className="mt-4 px-1 font-semibold text-late">
             {error}
           </p>
         )}

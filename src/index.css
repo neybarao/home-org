@@ -590,6 +590,19 @@ body::before {
   .badge-celebrate[open]::backdrop {
     animation: badge-fade 300ms ease-out both;
   }
+  .badge-celebrate[data-closing] {
+    pointer-events: none;
+    animation: badge-card-out 220ms ease-in forwards;
+  }
+  .badge-celebrate[data-closing]::backdrop {
+    animation: fade-out 220ms ease-in forwards;
+  }
+  @keyframes badge-card-out {
+    to {
+      opacity: 0;
+      transform: translateY(16px) scale(0.95);
+    }
+  }
   @keyframes badge-card {
     from {
       opacity: 0;

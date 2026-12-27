@@ -75,7 +75,7 @@ export function ProgressScreen({ today }: { today: ISODate }) {
           >
             <Icon name="back" size={18} />
           </button>
-          <p className="text-[15px] font-semibold">{isThisWeek ? 'Esta semana' : `${dm(startOfWeek(selected))} a ${dm(endOfWeek(selected))}`}</p>
+          <p key={startOfWeek(selected)} className="swap-in text-[15px] font-semibold">{isThisWeek ? 'Esta semana' : `${dm(startOfWeek(selected))} a ${dm(endOfWeek(selected))}`}</p>
           <button
             onClick={() => goWeek(1)}
             disabled={isThisWeek}
@@ -145,7 +145,11 @@ export function ProgressScreen({ today }: { today: ISODate }) {
         <p className="tabular mt-4 border-t border-[var(--ring-line)] pt-3 text-[13px] opacity-70">
           Na semana: {weekRing.done} de {weekRing.total} tarefas semanais e mensais feitas
         </p>
-        {!expanded && <p className="mt-1 text-[12px] opacity-70">Toque num dia para ver os anéis maiores.</p>}
+        <div className={`fold ${expanded ? '' : 'is-open'}`}>
+          <p className="min-h-0 overflow-hidden text-[12px]">
+            <span className="block pt-1 opacity-70">Toque num dia para ver os anéis maiores.</span>
+          </p>
+        </div>
       </section>
       </div>
 
@@ -154,7 +158,9 @@ export function ProgressScreen({ today }: { today: ISODate }) {
       </div>
 
       <div {...enter(3)}>
-      <DayDetail key={selected} dayName={dayName} done={day.done} missed={day.missed} empty={day.empty} />
+      <div key={selected} className="swap-in">
+        <DayDetail dayName={dayName} done={day.done} missed={day.missed} empty={day.empty} />
+      </div>
       </div>
     </div>
   )

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { markSeen, useBadges } from '../data/badges'
 import { BADGES, BEST_OF, CATEGORIES, type BadgeCategory, type BadgeDef } from '../lib/badges'
 import { fromISO, longDate, type ISODate } from '../lib/dates'
-import { haptic } from '../lib/motion'
+import { canAnimate, haptic } from '../lib/motion'
 import { BadgeArt } from './BadgeArt'
 import { Icon } from './Icon'
 import { Sheet, type SheetHandle } from './Sheet'
@@ -46,9 +46,16 @@ export function BadgeCelebration({ today }: { today: ISODate }) {
   }, [current])
 
   const close = () => {
-    markSeen(queue)
-    dialog.current?.close()
-    setQueue([])
+    if (dialog.current) dialog.current.dataset.closing = ''
+    // Mesma duração da saída em .badge-celebrate[data-closing].
+    window.setTimeout(
+      () => {
+        markSeen(queue)
+        dialog.current?.close()
+        setQueue([])
+      },
+      canAnimate() ? 220 : 0,
+    )
   }
   const next = () => {
     markSeen([queue[index]])

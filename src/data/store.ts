@@ -56,6 +56,19 @@ function setBase(next: HomeData | null) {
   saveBase(next)
 }
 
+/**
+ * Como aplicar na tela o que veio do outro celular. O App troca por withTransition,
+ * para a lista se rearrumar com movimento também quando quem mexeu foi o outro.
+ */
+let applyIncoming = (update: () => void) => update()
+export function onIncoming(fn: (update: () => void) => void) {
+  applyIncoming = fn
+}
+function setIncoming(next: HomeData) {
+  if (JSON.stringify(next) === JSON.stringify(data)) return
+  applyIncoming(() => setData(next))
+}
+
 function commit(next: HomeData) {
   setData(next)
   if (active) queue(flush)
@@ -144,13 +157,13 @@ async function refresh() {
       } else {
         // O banco já tem a casa: ela vale mais que os dados de exemplo daqui.
         setBase(remote)
-        setData({ ...remote, templates: keepOrder(remote.templates, data.templates) })
+        setIncoming({ ...remote, templates: keepOrder(remote.templates, data.templates) })
       }
     } else {
       const pending = diff(base, data)
       const merged = applyDiff(remote, pending)
       setBase(remote)
-      setData({ ...merged, templates: keepOrder(merged.templates, data.templates) })
+      setIncoming({ ...merged, templates: keepOrder(merged.templates, data.templates) })
     }
     await flush()
   } catch (e) {
@@ -186,7 +199,7 @@ function applyRemote(c: RemoteChange) {
   if (c.table === 'settings') {
     const pending = !sameJSON(base.settings, data.settings)
     setBase({ ...base, settings: c.settings })
-    if (!pending) setData({ ...data, settings: c.settings })
+    if (!pending) setIncoming({ ...data, settings: c.settings })
     return
   }
   if (c.table === 'templates') {
@@ -200,7 +213,7 @@ function applyRemote(c: RemoteChange) {
       return list.some((t) => t.id === id) ? list.map((t) => (t.id === id ? c.template : t)) : [...list, c.template]
     }
     setBase({ ...base, templates: put(base.templates) })
-    if (!pending) setData({ ...data, templates: put(data.templates) })
+    if (!pending) setIncoming({ ...data, templates: put(data.templates) })
     return
   }
   const key = c.key
@@ -213,7 +226,7 @@ function applyRemote(c: RemoteChange) {
     return next
   }
   setBase({ ...base, occurrences: put(base.occurrences) })
-  if (!pending) setData({ ...data, occurrences: put(data.occurrences) })
+  if (!pending) setIncoming({ ...data, occurrences: put(data.occurrences) })
 }
 
 function onVisible() {

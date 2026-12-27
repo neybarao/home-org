@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { PEOPLE, type Person } from '../lib/types'
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
@@ -73,10 +73,10 @@ export function Segmented<T extends string | number>({
           onClick={() => onChange(v)}
           className={`pop relative h-11 rounded-[18px] px-1 text-[15px] ${selected(v) ? 'font-semibold text-ink' : 'text-muted'}`}
         >
-          {!sliding && selected(v) && (
+          {!sliding && (
             <span
               aria-hidden
-              className="absolute inset-0 rounded-[18px] bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)] dark:bg-white/15"
+              className={`absolute inset-0 rounded-[18px] bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)] transition-opacity duration-200 dark:bg-white/15 ${selected(v) ? '' : 'opacity-0'}`}
             />
           )}
           <span className="relative">{text}</span>
@@ -111,7 +111,23 @@ export function SectionTitle({ children, count, tone }: { children: ReactNode; c
   return (
     <h2 className={`mb-2 flex items-baseline gap-2 px-1 text-[15px] font-semibold ${tone === 'late' ? 'text-late' : 'text-muted'}`}>
       {children}
-      {count !== undefined && count > 0 && <span className="tabular font-normal">{count}</span>}
+      {count !== undefined && count > 0 && (
+        <span className="tabular font-normal">
+          <Swap id={String(count)}>{count}</Swap>
+        </span>
+      )}
     </h2>
+  )
+}
+
+/** Texto que troca no lugar: o novo entra com um fade curto. Na primeira vez, fica parado. */
+export function Swap({ id, children }: { id: string; children: ReactNode }) {
+  const first = useRef(id)
+  const changed = useRef(false)
+  if (first.current !== id) changed.current = true
+  return (
+    <span key={id} className={`inline-block ${changed.current ? 'swap-in' : ''}`}>
+      {children}
+    </span>
   )
 }
