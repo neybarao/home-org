@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { markSeen, useBadges } from '../data/badges'
-import { BADGES, CATEGORIES, type BadgeCategory, type BadgeDef } from '../lib/badges'
+import { BADGES, BEST_OF, CATEGORIES, type BadgeCategory, type BadgeDef } from '../lib/badges'
 import { fromISO, longDate, type ISODate } from '../lib/dates'
 import { haptic } from '../lib/motion'
 import { BadgeArt } from './BadgeArt'
@@ -162,6 +162,13 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
   const [visited, setVisited] = useState(false)
   const count = Object.keys(earned).filter((id) => byId.has(id)).length
 
+  // Ao voltar de uma conquista, a galeria continua de onde estava.
+  const scroll = useRef<{ box: Element | null; top: number }>({ box: null, top: 0 })
+  useEffect(() => {
+    const { box, top } = scroll.current
+    if (box) box.scrollTop = selected ? 0 : top
+  }, [selected])
+
   return (
     <Sheet
       ref={sheet}
@@ -195,7 +202,12 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
         ) : (
           (Object.keys(CATEGORIES) as BadgeCategory[]).map((cat) => (
             <section key={cat} className="mt-6">
-              <h3 className="px-1 text-[15px] font-semibold">{CATEGORIES[cat].name}</h3>
+              <h3 className="flex items-baseline justify-between px-1 text-[15px] font-semibold">
+                {CATEGORIES[cat].name}
+                <span className="tabular text-[13px] font-normal text-muted">
+                  {BADGES.filter((b) => b.category === cat && earned[b.id]).length} de {BADGES.filter((b) => b.category === cat).length}
+                </span>
+              </h3>
               <p className="px-1 text-[13px] text-muted">{CATEGORIES[cat].hint}</p>
               <ul className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4">
                 {BADGES.filter((b) => b.category === cat).map((b) => {
@@ -204,8 +216,10 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
                   return (
                     <li key={b.id}>
                       <button
-                        onClick={() => {
+                        onClick={(e) => {
                           haptic()
+                          const box = e.currentTarget.closest('dialog')
+                          scroll.current = { box, top: box?.scrollTop ?? 0 }
                           setSelected(b)
                           setVisited(true)
                         }}
@@ -247,7 +261,7 @@ function Detail({ badge, earnedOn, value }: { badge: BadgeDef; earnedOn?: ISODat
             </div>
             <p className="tabular mt-2 text-[14px] text-muted">
               {value} de {badge.target}
-              {badge.metric === 'bestStreak' && ' (melhor sequência até agora)'}
+              {BEST_OF[badge.metric] && ` (${BEST_OF[badge.metric]})`}
             </p>
           </div>
         )
