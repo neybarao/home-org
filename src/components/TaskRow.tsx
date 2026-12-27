@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { actions } from '../data/store'
-import { haptic, vtName, withTransition } from '../lib/motion'
+import { haptic, withTransition } from '../lib/motion'
 import { relativeDay, type ISODate } from '../lib/dates'
 import { isClosing, isExtra, pulledFrom, type DayItem } from '../lib/schedule'
 import { PEOPLE, type Person } from '../lib/types'
@@ -8,8 +8,10 @@ import { Icon } from './Icon'
 import { useOpenDetail } from './TaskDetail'
 import { Avatar } from './ui'
 
+let lastTouch = { key: '', at: -Infinity }
+
 /** Um bloco por tarefa. A tarefa que é sua ganha a cor de destaque. */
-export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Person; today: ISODate; vt?: string }) {
+export function TaskRow({ item, me, today }: { item: DayItem; me: Person; today: ISODate }) {
   const { occ, task } = item
   const skipped = !occ.doneBy && !!occ.skippedBy
   const done = !!occ.doneBy
@@ -18,7 +20,12 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
   const late = !closed && occ.plannedDate < today
   const moved = occ.plannedDate !== occ.dueDate
   // Só anima a tarefa que foi tocada, nunca a lista inteira ao abrir a tela.
-  const touched = useRef(false)
+  // Ao ser feita ela muda de grupo e é montada de novo, por isso a memória fora do componente.
+  const touched = useRef(lastTouch.key === occ.key && performance.now() - lastTouch.at < 400)
+  const touch = () => {
+    touched.current = true
+    lastTouch = { key: occ.key, at: performance.now() }
+  }
   const openDetail = useOpenDetail()
   const anim = (cls: string) => (touched.current ? cls : '')
 
@@ -45,7 +52,8 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
 
   return (
     <li
-      style={{ viewTransitionName: vtName(vt, occ.key), touchAction: swipe ? 'pan-y' : undefined }}
+      data-flip={`t-${occ.key}`}
+      style={{ touchAction: swipe ? 'pan-y' : undefined }}
       className="relative"
       {...drag.handlers}
     >
@@ -89,7 +97,7 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
       ) : (
       <button
         onClick={() => {
-          touched.current = true
+          touch()
           if (!done) haptic(12)
           withTransition(() => actions.toggleDone(occ.key, me, today, occ.claimedBy))
         }}
@@ -104,8 +112,8 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
             done
               ? 'bg-solid text-on-solid'
               : mine
-                ? 'bg-white/80 ring-1 ring-black/10 dark:bg-white/10 dark:ring-white/20'
-                : 'bg-white/80 ring-1 ring-black/10 dark:bg-white/[0.06] dark:ring-white/15'
+                ? 'bg-white/80 ring-[1.5px] ring-ink/40 dark:bg-white/10 dark:ring-white/45'
+                : 'bg-white/80 ring-[1.5px] ring-ink/30 dark:bg-white/[0.06] dark:ring-white/35'
           }`}
         >
           {done && (
@@ -146,7 +154,7 @@ export function TaskRow({ item, me, today, vt = 't' }: { item: DayItem; me: Pers
           title={task.title}
           animate={touched.current}
           onClick={() => {
-            touched.current = true
+            touch()
             haptic()
             withTransition(() => actions.claim(occ.key, me, occ.claimedBy))
           }}

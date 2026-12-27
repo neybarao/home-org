@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { markSeen, useBadges } from '../data/badges'
 import { BADGES, BEST_OF, CATEGORIES, type BadgeCategory, type BadgeDef } from '../lib/badges'
 import { fromISO, longDate, type ISODate } from '../lib/dates'
-import { haptic } from '../lib/motion'
+import { canAnimate, haptic } from '../lib/motion'
 import { BadgeArt } from './BadgeArt'
 import { Icon } from './Icon'
+import { Sheet, type SheetHandle } from './Sheet'
 
 const byId = new Map(BADGES.map((b) => [b.id, b]))
-
-const SHEET =
-  'sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[32px] bg-[#f7f4ee] p-0 text-ink backdrop:bg-black/35 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg dark:bg-[#2c3b4d]'
 
 const shortDate = (iso: ISODate) => {
   const d = fromISO(iso)
@@ -48,9 +46,16 @@ export function BadgeCelebration({ today }: { today: ISODate }) {
   }, [current])
 
   const close = () => {
-    markSeen(queue)
-    dialog.current?.close()
-    setQueue([])
+    if (dialog.current) dialog.current.dataset.closing = ''
+    // Um pouco mais que os 220ms de .badge-celebrate[data-closing], para não cortar o fim.
+    window.setTimeout(
+      () => {
+        markSeen(queue)
+        dialog.current?.close()
+        setQueue([])
+      },
+      canAnimate() ? 250 : 0,
+    )
   }
   const next = () => {
     markSeen([queue[index]])
@@ -158,11 +163,10 @@ export function BadgesCard({ today }: { today: ISODate }) {
 
 function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
   const { earned, results } = useBadges(today)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const sheet = useRef<SheetHandle>(null)
   const [selected, setSelected] = useState<BadgeDef | null>(null)
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
+  // Volta da conquista aberta: a grade entra com o mesmo fade.
+  const [visited, setVisited] = useState(false)
   const count = Object.keys(earned).filter((id) => byId.has(id)).length
 
   // Ao voltar de uma conquista, a galeria continua de onde estava.
@@ -173,8 +177,13 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
   }, [selected])
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="gallery-title" className={SHEET}>
-      <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+    <Sheet
+      ref={sheet}
+      view={selected?.id ?? (visited ? 'back' : 'main')}
+      labelledBy={selected ? 'badge-title' : 'gallery-title'}
+      onClose={onClose}
+      onBack={selected ? () => setSelected(null) : undefined}
+    >
         <div className="flex items-start justify-between gap-3">
           {selected ? (
             <button onClick={() => setSelected(null)} aria-label="Voltar para a galeria" className="pop glass-btn grid size-11 place-items-center rounded-full">
@@ -190,7 +199,7 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
               </p>
             </div>
           )}
-          <button onClick={() => dialog.current?.close()} aria-label="Fechar" className="pop glass-btn grid size-11 shrink-0 place-items-center rounded-full">
+          <button onClick={() => void sheet.current?.close()} aria-label="Fechar" className="pop glass-btn grid size-11 shrink-0 place-items-center rounded-full">
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -219,6 +228,7 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
                           const box = e.currentTarget.closest('dialog')
                           scroll.current = { box, top: box?.scrollTop ?? 0 }
                           setSelected(b)
+                          setVisited(true)
                         }}
                         className="pop flex w-full flex-col items-center text-center"
                         aria-label={`${b.name}, ${on ? `conquistada em ${longDate(on)}` : 'ainda não conquistada'}`}
@@ -234,18 +244,17 @@ function Gallery({ today, onClose }: { today: ISODate; onClose: () => void }) {
             </section>
           ))
         )}
-      </div>
-    </dialog>
+    </Sheet>
   )
 }
 
 function Detail({ badge, earnedOn, value }: { badge: BadgeDef; earnedOn?: ISODate; value: number }) {
   const pct = Math.round((value / badge.target) * 100)
   return (
-    <div className="rise flex flex-col items-center pt-4 pb-4 text-center">
+    <div className="flex flex-col items-center pt-4 pb-4 text-center">
       <BadgeArt id={badge.id} size={190} className={earnedOn ? 'badge-float' : 'badge-locked'} title={badge.name} />
       <p className="mt-4 text-[13px] font-semibold tracking-wide text-muted uppercase">{CATEGORIES[badge.category].name}</p>
-      <h3 className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.02em]">{badge.name}</h3>
+      <h3 id="badge-title" className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.02em]">{badge.name}</h3>
       <p className="mt-2 max-w-[30ch] text-[16px] leading-snug">{earnedOn ? badge.cheer : badge.how}</p>
       {earnedOn ? (
         <p className="mt-3 text-[14px] text-muted">

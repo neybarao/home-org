@@ -36,7 +36,7 @@ export function SettingsScreen({
     <div>
       <h1 className="text-[2.125rem] leading-none font-light tracking-[-0.03em] text-ink">Ajustes</h1>
 
-      <section className="mt-7">
+      <section data-flip="theme" className="mt-7">
         <SectionTitle>Aparência</SectionTitle>
         <Segmented
           label="Tema"
@@ -51,7 +51,7 @@ export function SettingsScreen({
         />
       </section>
 
-      <section className="mt-7">
+      <section data-flip="routine" className="mt-7">
         <SectionTitle>Rotina</SectionTitle>
         <Card className="p-5">
           <p className="font-semibold">Tarefas por pessoa, por dia</p>
@@ -86,7 +86,7 @@ export function SettingsScreen({
       {account ? (
         <AccountSection me={me} email={account.email} onSignOut={account.onSignOut} />
       ) : (
-        <section className="mt-7">
+        <section data-flip="who" className="mt-7">
           <SectionTitle>Quem usa este celular</SectionTitle>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(PEOPLE) as Person[]).map((p) => (
@@ -107,7 +107,7 @@ export function SettingsScreen({
         </section>
       )}
 
-      <section className="mt-7">
+      <section data-flip="data" className="mt-7">
         <SectionTitle>Dados</SectionTitle>
         <Card className="p-5">
           {account ? (
@@ -145,7 +145,8 @@ export function SettingsScreen({
 
 function UpdateSection() {
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<UpdateResult | 'error' | null>(null)
+  const [result, setResultNow] = useState<UpdateResult | 'error' | null>(null)
+  const setResult = (r: UpdateResult | 'error') => withTransition(() => setResultNow(r))
   const built = new Date(BUILD_TIME).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   const text: Record<UpdateResult | 'error', string> = {
     updating: 'Achamos uma versão nova. O app vai recarregar sozinho em instantes.',
@@ -155,14 +156,14 @@ function UpdateSection() {
     error: 'Não deu para procurar agora. Tente de novo daqui a pouco.',
   }
   return (
-    <section className="mt-7">
+    <section data-flip="app" className="mt-7">
       <SectionTitle>App</SectionTitle>
       <Card className="p-5">
         <p className="text-[14px] text-muted">
           Versão de {built} <span className="tabular">({BUILD_SHA})</span>. O app procura atualização sozinho ao abrir e quando volta para a frente.
         </p>
         {result && (
-          <p className="mt-2 text-[14px] text-ink" aria-live="polite">
+          <p key={result} className="swap-in mt-2 text-[14px] text-ink" aria-live="polite">
             {text[result]}
           </p>
         )}
@@ -192,14 +193,17 @@ type PushState = { kind: 'loading' } | { kind: 'off' } | { kind: 'on'; row: Push
 
 function NotificationsSection({ me }: { me: Person }) {
   const other = PEOPLE[me === 'ney' ? 'cleide' : 'ney'].name
-  const [state, setState] = useState<PushState>({ kind: 'loading' })
+  const [state, setStateNow] = useState<PushState>({ kind: 'loading' })
+  // O cartão muda de tamanho; as seções de baixo deslizam junto.
+  const setState = (s: PushState) => withTransition(() => setStateNow(s))
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<string | null>(null)
+  const [note, setNoteNow] = useState<string | null>(null)
+  const setNote = (n: string | null) => withTransition(() => setNoteNow(n))
 
   useEffect(() => {
     const support = pushSupport()
-    if (support !== 'ok') return setState({ kind: support })
-    if (permission() === 'denied') return setState({ kind: 'denied' })
+    if (support !== 'ok') return setStateNow({ kind: support })
+    if (permission() === 'denied') return setStateNow({ kind: 'denied' })
     currentPush()
       .then((row) => setState(row ? { kind: 'on', row } : { kind: 'off' }))
       .catch(() => setState({ kind: 'off' }))
@@ -343,12 +347,14 @@ function NotificationsSection({ me }: { me: Person }) {
   }
 
   return (
-    <section className="mt-7">
+    <section data-flip="push" className="mt-7">
       <SectionTitle>Notificações</SectionTitle>
       <Card className="p-5">
-        {content}
+        <div key={state.kind} className="swap-in">
+          {content}
+        </div>
         {note && (
-          <p className="mt-3 text-[14px] text-ink" aria-live="polite">
+          <p key={note} className="swap-in mt-3 text-[14px] text-ink" aria-live="polite">
             {note}
           </p>
         )}
@@ -360,7 +366,7 @@ function NotificationsSection({ me }: { me: Person }) {
 function AccountSection({ me, email, onSignOut }: { me: Person; email: string; onSignOut: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   return (
-    <section className="mt-7">
+    <section data-flip="account" className="mt-7">
       <SectionTitle>Conta</SectionTitle>
       <Card className="p-5">
         <div className="flex items-center gap-3">

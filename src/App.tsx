@@ -6,8 +6,8 @@ import { TaskDetailHost } from './components/TaskDetail'
 import { Avatar } from './components/ui'
 import { useAuth } from './data/auth'
 import { loadMe, saveMe } from './data/repo'
-import { startSync, stopSync } from './data/store'
-import { haptic } from './lib/motion'
+import { onIncoming, startSync, stopSync } from './data/store'
+import { haptic, withTransition } from './lib/motion'
 import { todayISO } from './lib/dates'
 import { useTheme } from './lib/theme'
 import { PEOPLE, type Person } from './lib/types'
@@ -16,6 +16,8 @@ import { HouseScreen } from './screens/HouseScreen'
 import { ProgressScreen } from './screens/ProgressScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TodayScreen } from './screens/TodayScreen'
+
+onIncoming(withTransition)
 
 type Tab = 'hoje' | 'progresso' | 'casa' | 'ajustes'
 
@@ -99,7 +101,7 @@ function Main({
       {/* Conquista nova aparece por cima de qualquer aba. */}
       <BadgeCelebration today={today} />
       {/* A página entra com um fade curto; a navegação anima sozinha (sem View Transition). */}
-      <main key={tab} className="tab-in flex-1 px-4 pt-[max(env(safe-area-inset-top),1.25rem)] pb-32">
+      <main key={tab} data-flip-root className="tab-in relative flex-1 px-4 pt-[max(env(safe-area-inset-top),1.25rem)] pb-32">
         {tab === 'hoje' && (
           <TaskDetailHost me={me} today={today}>
             <TodayScreen me={me} today={today} />
@@ -196,7 +198,7 @@ function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
 
 function WhoAreYou({ onChoose }: { onChoose: (p: Person) => void }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col justify-end px-5 pb-12">
+    <div className="tab-in mx-auto flex min-h-dvh max-w-lg flex-col justify-end px-5 pb-12">
       <h1 className="text-[2.25rem] font-light leading-[1.1] tracking-[-0.03em]">Quem está usando este celular?</h1>
       <p className="mt-3 text-[17px] text-muted">Assim o app sabe de quem é cada tarefa que você assumir. Dá pra trocar depois em Ajustes.</p>
       <div className="mt-8 grid grid-cols-2 gap-3">

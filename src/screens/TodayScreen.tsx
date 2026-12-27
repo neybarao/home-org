@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
+import { Sheet, type SheetHandle } from '../components/Sheet'
 import { TaskRow } from '../components/TaskRow'
-import { Avatar, Card, SectionTitle, Switch } from '../components/ui'
+import { Avatar, Card, SectionTitle, SegPill, Swap, Switch } from '../components/ui'
 import { actions, useHome } from '../data/store'
 import { haptic, withTransition } from '../lib/motion'
 import { WEEKDAYS, longDate, relativeDay, weekday, type ISODate } from '../lib/dates'
@@ -120,7 +121,7 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
           checked={solo}
           onChange={(v) => {
             haptic()
-            setSolo(v)
+            withTransition(() => setSolo(v))
           }}
         />
       </label>
@@ -133,16 +134,16 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
       {data.settings.showSummary && <Summary items={[...regularToday, ...overdue]} />}
 
       {justMoved !== null && (
-        <p role="status" className="rise glass mt-3 flex items-center justify-between rounded-[22px] px-4 py-3 text-[15px]">
+        <p role="status" data-flip="just-moved" className="rise glass mt-3 flex items-center justify-between rounded-[22px] px-4 py-3 text-[15px]">
           {justMoved === 1 ? '1 tarefa foi reorganizada.' : `${justMoved} tarefas foram reorganizadas.`}
-          <button className="font-semibold underline underline-offset-4" onClick={() => setJustMoved(null)}>
+          <button className="font-semibold underline underline-offset-4" onClick={() => withTransition(() => setJustMoved(null))}>
             Ok
           </button>
         </p>
       )}
 
       {suggestion && (!dismissed || solo) && (
-        <section aria-labelledby="sug-title" style={{ viewTransitionName: 'suggestion' }} className="rise mt-3 rounded-[28px] bg-mine p-5 text-on-mine dark:border dark:border-accent/40">
+        <section aria-labelledby="sug-title" data-flip="suggestion" className="rise mt-3 rounded-[28px] bg-mine p-5 text-on-mine dark:border dark:border-accent/40">
           <span className="grid size-11 place-items-center rounded-full bg-black/10 dark:bg-accent dark:text-on-accent">
             <Icon name="swap" />
           </span>
@@ -210,7 +211,7 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
           <TaskRow key={i.occ.key} item={i} me={me} today={today} />
         ))}
         {nothingLeft && (
-          <li className="rise glass flex items-center gap-4 rounded-[26px] px-5 py-5" style={{ viewTransitionName: 'all-done' }}>
+          <li className="rise glass flex items-center gap-4 rounded-[26px] px-5 py-5" data-flip="all-done">
             <svg width="34" height="34" viewBox="0 0 24 24" className="twinkle shrink-0 text-ink/70" aria-hidden>
               <path d="M12 2c.6 5 2.4 8.2 10 10-7.6 1.8-9.4 5-10 10-.6-5-2.4-8.2-10-10 7.6-1.8 9.4-5 10-10z" fill="currentColor" />
             </svg>
@@ -251,7 +252,7 @@ export function TodayScreen({ me, today }: { me: Person; today: ISODate }) {
           motion={enter(6)}
         >
           {closingDone === closing.length && (
-            <li className="rise glass flex items-center gap-4 rounded-[26px] px-5 py-4" style={{ viewTransitionName: 'closing-done' }}>
+            <li className="rise glass flex items-center gap-4 rounded-[26px] px-5 py-4" data-flip="closing-done">
               <svg width="30" height="30" viewBox="0 0 24 24" className="moon-in shrink-0 text-ink/70" aria-hidden>
                 <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor" />
               </svg>
@@ -295,7 +296,8 @@ function FilterBar({
     ['fechamento', 'Fechamento', counts.fechamento],
   ]
   return (
-    <div role="tablist" aria-label="Filtrar tarefas" className="glass mt-6 grid grid-cols-4 gap-1 rounded-[22px] p-1">
+    <div role="tablist" aria-label="Filtrar tarefas" data-flip="filter" className="glass relative mt-6 grid grid-cols-4 gap-1 rounded-[22px] p-1">
+      <SegPill col={options.findIndex(([f]) => f === value)} cols={4} className="bottom-1" />
       {options.map(([f, label, n]) => {
         const on = value === f
         return (
@@ -307,10 +309,9 @@ function FilterBar({
             onClick={() => !on && onChange(f)}
             className={`pop relative flex flex-col items-center rounded-[18px] px-1 py-1.5 ${on ? 'text-ink' : 'text-muted'}`}
           >
-            {on && (
-              <span aria-hidden className="absolute inset-0 rounded-[18px] bg-white shadow-[0_1px_3px_rgb(0_0_0/0.1)] dark:bg-white/15" style={{ viewTransitionName: 'today-filter' }} />
-            )}
-            <span className={`tabular relative text-[19px] leading-tight ${on ? 'font-semibold' : 'font-medium'}`}>{n}</span>
+            <span className={`tabular relative text-[19px] leading-tight ${on ? 'font-semibold' : 'font-medium'}`}>
+              <Swap id={String(n)}>{n}</Swap>
+            </span>
             <span className={`relative truncate text-[12px] ${on ? 'font-semibold' : ''}`}>{label}</span>
           </button>
         )
@@ -339,6 +340,7 @@ function TaskSection({
 }) {
   return (
     <section className={`mt-8 ${motion?.className ?? ''}`} style={motion?.style}>
+      <div data-flip={`h-${title}`}>
       <SectionTitle count={progress ? undefined : count} tone={tone}>
         {title}
         {progress && (
@@ -348,6 +350,7 @@ function TaskSection({
         )}
       </SectionTitle>
       {hint && <p className="-mt-1.5 mb-2 px-1 text-[13px] text-muted">{hint}</p>}
+      </div>
       <ul className="space-y-2">{children}</ul>
     </section>
   )
@@ -376,10 +379,9 @@ function AddExtra({
 
   if (!open) {
     return (
-      <li>
+      <li data-flip="add-extra">
         <button
           onClick={onOpen}
-          style={{ viewTransitionName: 'add-extra' }}
           className="pop flex w-full items-center gap-3 rounded-[26px] py-3 pr-4 pl-2 text-left text-muted ring-1 ring-line ring-inset"
         >
           <span className="grid size-12 shrink-0 place-items-center rounded-full">
@@ -406,7 +408,7 @@ function AddExtra({
     `pop h-10 rounded-full px-4 text-[14px] font-semibold ${active ? 'bg-solid text-on-solid' : 'bg-white/80 ring-1 ring-black/5 dark:bg-white/[0.08] dark:ring-white/10'}`
 
   return (
-    <li ref={innerRef} style={{ viewTransitionName: 'add-extra' }} className="rise glass rounded-[26px] p-3">
+    <li ref={innerRef} data-flip="add-extra" className="rise glass rounded-[26px] p-3">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -504,7 +506,7 @@ function PickOne({ me, today }: { me: Person; today: ISODate }) {
             setOpen(true)
           })
         }}
-        style={{ viewTransitionName: 'pick-one' }}
+        data-flip="pick-one"
         className="pop glass mt-2 flex w-full items-center gap-3 rounded-full py-2 pr-5 pl-2 text-left"
       >
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/90 dark:bg-white/10">
@@ -520,7 +522,7 @@ function PickOne({ me, today }: { me: Person; today: ISODate }) {
   }
 
   return (
-    <section aria-label="Por onde começo" style={{ viewTransitionName: 'pick-one' }} className="rise glass mt-2 rounded-[28px] p-3">
+    <section aria-label="Por onde começo" data-flip="pick-one" className="rise glass mt-2 rounded-[28px] p-3">
       <div className="flex items-center justify-between px-2 pt-1 pb-3">
         <p className="font-semibold">{item ? 'Comece por esta' : 'Nada pendente pra você agora'}</p>
         <button onClick={() => withTransition(() => setOpen(false))} aria-label="Fechar sugestão" className="pop grid size-10 place-items-center rounded-full">
@@ -529,8 +531,8 @@ function PickOne({ me, today }: { me: Person; today: ISODate }) {
       </div>
       {item ? (
         <>
-          <ul>
-            <TaskRow key={item.occ.key} item={item} me={me} today={today} vt="pick" />
+          <ul key={item.occ.key} className="swap-in">
+            <TaskRow item={item} me={me} today={today} />
           </ul>
           <button
             onClick={() => {
@@ -557,24 +559,22 @@ function PickOne({ me, today }: { me: Person; today: ISODate }) {
 function PullToToday({ today }: { today: ISODate }) {
   const data = useHome()
   const [open, setOpen] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const sheet = useRef<SheetHandle>(null)
   const items = useMemo(() => (open ? pullCandidates(data, today) : []), [open, data, today])
-
-  useEffect(() => {
-    if (open) dialog.current?.showModal()
-  }, [open])
 
   const pull = (c: PullCandidate) => {
     haptic(12)
-    dialog.current?.close()
-    withTransition(() => {
-      if (c.kind === 'pull') actions.pullToToday(c.item.task.id, c.item.occ.dueDate, today)
-      else actions.planToday(c.item.occ.key, today)
-    })
+    // A folha desce primeiro, para dar para ver a tarefa chegando em Hoje.
+    void sheet.current?.close().then(() =>
+      withTransition(() => {
+        if (c.kind === 'pull') actions.pullToToday(c.item.task.id, c.item.occ.dueDate, today)
+        else actions.planToday(c.item.occ.key, today)
+      }),
+    )
   }
 
   return (
-    <li>
+    <li data-flip="pull-today">
       <button
         onClick={() => {
           haptic()
@@ -583,19 +583,13 @@ function PullToToday({ today }: { today: ISODate }) {
         className="pop flex w-full items-center gap-3 rounded-[26px] py-3 pr-4 pl-2 text-left text-muted ring-1 ring-line ring-inset"
       >
         <span className="grid size-12 shrink-0 place-items-center rounded-full">
-          <Icon name="back" size={20} />
+          <Icon name="pull" size={20} />
         </span>
         <span className="font-semibold">Puxar tarefa pra hoje</span>
       </button>
 
       {open && (
-        <dialog
-          ref={dialog}
-          onClose={() => setOpen(false)}
-          aria-labelledby="pull-title"
-          className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[32px] bg-[#f7f4ee] p-0 text-ink backdrop:bg-black/35 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg dark:bg-[#2c3b4d]"
-        >
-          <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+        <Sheet ref={sheet} labelledBy="pull-title" onClose={() => setOpen(false)}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 pt-1">
                 <h2 id="pull-title" className="text-[26px] leading-tight font-normal tracking-[-0.02em]">
@@ -605,7 +599,7 @@ function PullToToday({ today }: { today: ISODate }) {
                   A rotina muda junto: a próxima vez passa a contar a partir de hoje. Se era toda quinta e vocês fizerem hoje, volta no mesmo dia da semana que vem.
                 </p>
               </div>
-              <button onClick={() => dialog.current?.close()} aria-label="Fechar" className="pop glass-btn grid size-12 shrink-0 place-items-center rounded-full">
+              <button onClick={() => void sheet.current?.close()} aria-label="Fechar" className="pop glass-btn grid size-12 shrink-0 place-items-center rounded-full">
                 <Icon name="close" size={20} />
               </button>
             </div>
@@ -630,8 +624,7 @@ function PullToToday({ today }: { today: ISODate }) {
                 ))}
               </ul>
             )}
-          </div>
-        </dialog>
+        </Sheet>
       )}
     </li>
   )

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { actions } from '../data/store'
 import { WEEKDAYS_SHORT, todayISO } from '../lib/dates'
 import { PEOPLE, type Frequency, type Person, type TaskTemplate } from '../lib/types'
+import { withTransition } from '../lib/motion'
 import { Icon } from './Icon'
+import { Sheet, type SheetHandle } from './Sheet'
 import { Segmented, Switch } from './ui'
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0] // segunda a domingo
@@ -10,7 +12,30 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0] // segunda a domingo
 // 'extra' = tarefa de uma vez, só pra hoje (frequência 'once').
 type Kind = Exclude<Frequency['kind'], 'once'> | 'extra'
 
+/** O editor numa folha só dele (aba Tarefas). Nos detalhes, o TaskForm entra na folha que já está aberta. */
 export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null; rooms: string[]; onClose: () => void }) {
+  const sheet = useRef<SheetHandle>(null)
+  const close = () => sheet.current?.close() ?? Promise.resolve()
+  return (
+    <Sheet ref={sheet} labelledBy="editor-title" onClose={onClose}>
+      <TaskForm task={task} rooms={rooms} onDone={() => void close()} close={close} />
+    </Sheet>
+  )
+}
+
+export function TaskForm({
+  task,
+  rooms,
+  onDone,
+  close,
+}: {
+  task: TaskTemplate | null
+  rooms: string[]
+  /** Salvou ou desistiu: volta para onde estava. */
+  onDone: () => void
+  /** Fecha a folha inteira (ao apagar não há para onde voltar). */
+  close: () => Promise<void>
+}) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [room, setRoom] = useState(task?.room ?? '')
   const [kind, setKind] = useState<Kind>(task ? (task.frequency.kind === 'once' ? 'extra' : task.frequency.kind) : 'weekly')
@@ -25,31 +50,33 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
   const [owner, setOwner] = useState<Person | ''>(task?.owner ?? '')
   const [note, setNote] = useState(task?.note ?? '')
   const [error, setError] = useState<string | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
 
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
-
-  const chooseKind = (k: Kind) => {
-    setKind(k)
-    if (k !== 'weekly' && weekdays.length > 1) setWeekdays([weekdays[0]])
-  }
+  // Os campos mudam com a frequência; os que ficam deslizam até o lugar novo.
+  const chooseKind = (k: Kind) =>
+    withTransition(() => {
+      setKind(k)
+      if (k !== 'weekly' && weekdays.length > 1) setWeekdays([weekdays[0]])
+    })
 
   const toggleDay = (d: number) => {
     if (kind === 'weekly') setWeekdays((w) => (w.includes(d) ? w.filter((x) => x !== d) : [...w, d]))
     else setWeekdays([d])
   }
 
+  // O aviso empurra os botões, então entra com a mesma animação do resto.
+  const fail = (msg: string) => withTransition(() => setError(msg))
+
   const save = () => {
-    if (!title.trim()) return setError('Dê um nome para a tarefa.')
+    if (!title.trim()) return fail('Dê um nome para a tarefa.')
     if (kind === 'extra') {
-      if (task) actions.saveTemplate({ ...task, title: title.trim(), owner: owner || undefined, note: note.trim() || undefined })
-      else actions.addExtra(title, todayISO(), owner || undefined, note)
-      return onClose()
+      withTransition(() => {
+        if (task) actions.saveTemplate({ ...task, title: title.trim(), owner: owner || undefined, note: note.trim() || undefined })
+        else actions.addExtra(title, todayISO(), owner || undefined, note)
+      })
+      return onDone()
     }
-    if (!room.trim()) return setError('Diga em que parte da casa ela fica.')
-    if (kind !== 'daily' && weekdays.length === 0) return setError('Escolha pelo menos um dia da semana.')
+    if (!room.trim()) return fail('Diga em que parte da casa ela fica.')
+    if (kind !== 'daily' && weekdays.length === 0) return fail('Escolha pelo menos um dia da semana.')
     let frequency: Frequency
     if (kind === 'daily') frequency = { kind }
     else if (kind === 'weekly') frequency = { kind, weekdays }
@@ -60,7 +87,7 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
     } else frequency = { kind, week, weekday: weekdays[0] }
     // Mudanças de dia anteriores continuam valendo para o histórico.
     if (task?.frequency.history?.length) frequency = { ...frequency, history: task.frequency.history }
-    actions.saveTemplate({
+    withTransition(() => actions.saveTemplate({
       id: task?.id ?? `t-${Date.now().toString(36)}`,
       title: title.trim(),
       room: room.trim(),
@@ -72,15 +99,18 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
       closing: kind === 'daily' && closing ? true : undefined,
       owner: owner || undefined,
       note: note.trim() || undefined,
-    })
-    onClose()
+    }))
+    onDone()
   }
 
   const remove = () => {
     if (task && window.confirm(`Apagar "${task.title}"? O histórico dela também some.`)) {
-      if (task.frequency.kind === 'once') actions.removeExtra(task.id)
-      else actions.deleteTemplate(task.id)
-      onClose()
+      void close().then(() =>
+        withTransition(() => {
+          if (task.frequency.kind === 'once') actions.removeExtra(task.id)
+          else actions.deleteTemplate(task.id)
+        }),
+      )
     }
   }
 
@@ -88,18 +118,12 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
   const label = 'px-1 text-[13px] font-medium text-muted'
 
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="editor-title"
-      className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[32px] bg-[#f7f4ee] p-0 text-ink backdrop:bg-black/35 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg dark:bg-[#2c3b4d]"
-    >
-      <div className="px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+    <>
         <div className="flex items-center justify-between">
           <h2 id="editor-title" className="text-[24px] font-normal tracking-[-0.02em]">
             {task ? 'Editar tarefa' : 'Nova tarefa'}
           </h2>
-          <button onClick={onClose} aria-label="Fechar" className="pop glass-btn grid size-12 place-items-center rounded-full">
+          <button onClick={onDone} aria-label="Fechar" className="pop glass-btn grid size-12 place-items-center rounded-full">
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -121,7 +145,7 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         </label>
 
         {kind !== 'extra' && (
-        <label className="mt-4 block">
+        <label data-flip="room" className="mt-4 block">
           <span className={label}>Parte da casa</span>
           <input value={room} onChange={(e) => setRoom(e.target.value)} list="rooms" className={field} placeholder="Ex.: Sala e cozinha" />
           <datalist id="rooms">
@@ -133,7 +157,7 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         )}
 
         {!(task && kind === 'extra') && (
-        <div className="mt-5">
+        <div data-flip="kind" className="mt-5">
           <p className={label}>Com que frequência</p>
           <div className="mt-2">
             <Segmented
@@ -154,11 +178,11 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         )}
 
         {kind === 'extra' && (
-          <p className="mt-2 px-1 text-[13px] text-muted">Aparece em Hoje, conta no dia e fica fora do limite. Não se repete.</p>
+          <p data-flip="extra-hint" className="mt-2 px-1 text-[13px] text-muted">Aparece em Hoje, conta no dia e fica fora do limite. Não se repete.</p>
         )}
 
         {kind !== 'daily' && kind !== 'extra' && (
-          <div className="mt-5">
+          <div data-flip="days" className="mt-5">
             <p className={label}>{kind === 'weekly' ? 'Em quais dias' : 'Em que dia da semana'}</p>
             <div className="mt-2">
               <Segmented label="Dias da semana" value={weekdays} onChange={toggleDay} options={ORDER.map((d) => [d, WEEKDAYS_SHORT[d]] as const)} />
@@ -167,7 +191,7 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         )}
 
         {kind === 'monthly' && (
-          <div className="mt-5">
+          <div data-flip="week" className="mt-5">
             <p className={label}>Qual semana do mês</p>
             <div className="mt-2">
               <Segmented label="Semana do mês" value={week} onChange={setWeek} options={[1, 2, 3, 4, 5].map((w) => [w, w === 5 ? 'Última' : `${w}ª`] as const)} />
@@ -175,13 +199,13 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
           </div>
         )}
 
-        <div className="mt-5">
+        <div data-flip="owner" className="mt-5">
           <p className={label}>Quem cuida</p>
           <div className="mt-2">
             <Segmented
               label="Quem cuida"
               value={owner}
-              onChange={setOwner}
+              onChange={(o) => withTransition(() => setOwner(o))}
               options={[['', 'Quem pegar'], ...(Object.keys(PEOPLE) as Person[]).map((p) => [p, PEOPLE[p].name] as const)]}
             />
           </div>
@@ -191,10 +215,10 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         </div>
 
         {kind !== 'extra' && (
-        <div className="glass mt-5 divide-y divide-line rounded-[24px]">
+        <div data-flip="toggles" className="glass mt-5 divide-y divide-line rounded-[24px]">
           <Toggle label="Importante" hint="Vai primeiro quando o dia estiver cheio." checked={important} onChange={setImportant} />
           {kind === 'daily' && (
-            <Toggle label="Fechamento do dia" hint="Rotina antes de dormir. Fica fora do limite." checked={closing} onChange={setClosing} />
+            <Toggle label="Fechamento do dia" hint="Rotina antes de dormir. Fica fora do limite." checked={closing} onChange={(v) => withTransition(() => setClosing(v))} />
           )}
           {!(kind === 'daily' && closing) && (
             <Toggle label="Tarefa especial" hint="Grande demais para o dia. Fica fora do limite." checked={special} onChange={setSpecial} />
@@ -204,21 +228,20 @@ export function TaskEditor({ task, rooms, onClose }: { task: TaskTemplate | null
         )}
 
         {error && (
-          <p role="alert" className="mt-4 px-1 font-semibold text-late">
+          <p role="alert" data-flip="error" className="mt-4 px-1 font-semibold text-late">
             {error}
           </p>
         )}
 
-        <button onClick={save} className="pop mt-6 h-14 w-full rounded-full bg-solid text-[16px] font-semibold text-on-solid">
+        <button data-flip="save" onClick={save} className="pop mt-6 h-14 w-full rounded-full bg-solid text-[16px] font-semibold text-on-solid">
           {task ? 'Salvar alterações' : kind === 'extra' ? 'Adicionar em Hoje' : 'Criar tarefa'}
         </button>
         {task && (
-          <button onClick={remove} className="mt-2 h-12 w-full rounded-full font-semibold text-muted">
+          <button data-flip="delete" onClick={remove} className="mt-2 h-12 w-full rounded-full font-semibold text-muted">
             Apagar tarefa
           </button>
         )}
-      </div>
-    </dialog>
+    </>
   )
 }
 

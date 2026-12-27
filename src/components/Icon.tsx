@@ -1,4 +1,4 @@
-type Name = 'today' | 'house' | 'settings' | 'check' | 'plus' | 'close' | 'chevron' | 'back' | 'solo' | 'swap' | 'target' | 'rings' | 'skip'
+type Name = 'today' | 'house' | 'settings' | 'check' | 'plus' | 'close' | 'chevron' | 'back' | 'solo' | 'swap' | 'target' | 'rings' | 'skip' | 'pull'
 
 export function Icon({ name, size = 22 }: { name: Name; size?: number }) {
   const common = {
@@ -35,6 +35,12 @@ export function Icon({ name, size = 22 }: { name: Name; size?: number }) {
           <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
           <circle cx="15" cy="7" r="2" />
           <circle cx="9" cy="17" r="2" />
+        </svg>
+      )
+    case 'pull':
+      return (
+        <svg {...common}>
+          <path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19.5h14" />
         </svg>
       )
     case 'check':
