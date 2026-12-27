@@ -1,37 +1,18 @@
 import { useId, type ReactNode } from 'react'
 import { BADGES, type BadgeCategory } from '../lib/badges'
+import { ART_2, THEMES_2 } from './badgeArt2'
+import { A, B, B2, C, crescent, F, F2, O, P, P2, S, S2, Sparkle, T, T2, type Theme } from './badgeParts'
 
 /*
  * Desenhos das conquistas, em vetor, no estilo adesivo: borda clara, fundo com
  * raios de sol, brilho no canto e, quando tem número, uma fitinha embaixo.
  * Só cores da marca Dia (e as derivadas do handoff). Cada categoria tem um formato:
  * Primeiros passos = círculo, Sequência = hexágono, Constância = escudo,
- * Mãos à obra = roseta (sol), Ritmo da casa = quadrado arredondado.
+ * Mãos à obra = roseta (sol), Ritmo da casa = quadrado arredondado,
+ * Cantos da casa = casinha, A dois = coração, Calendário = janela em arco.
+ * As 20 primeiras estão aqui; as da segunda leva, em badgeArt2.tsx.
  * Bloqueada, a figura fica monocromática pelo CSS (filtro), não aqui.
  */
-
-// Paleta Dia
-const P = '#EEE9DF' // Palladian
-const P2 = '#F7F4EE' // derivada, creme claro
-const O = '#C9C1B1' // Oatmeal
-const B = '#2C3B4D' // Blue Fantastic
-const B2 = '#3E5268' // derivada, azul médio
-const A = '#1B2632' // Abyssal
-const F = '#FFB162' // Burning Flame
-const F2 = '#FFD3A3' // derivada, laranja claro
-const T = '#A35139' // Truffle
-const T2 = '#D4806A' // derivada, Truffle clara
-const S = '#9FB2C8' // derivada, azul acinzentado
-const S2 = '#C5D0DC' // derivada, azul claro
-const C = '#F2C9B8' // derivada, pêssego
-
-interface Theme {
-  bg: string
-  rim: string
-  ribbon?: string
-  /** Cor dos raios por cima do fundo. */
-  ray?: string
-}
 
 const THEMES: Record<string, Theme> = {
   'primeiro-raio': { bg: B, rim: S2 },
@@ -58,6 +39,8 @@ const THEMES: Record<string, Theme> = {
   'fim-de-semana': { bg: S, rim: P2 },
   'jogo-de-cintura': { bg: B2, rim: S2, ribbon: T },
   cume: { bg: C, rim: P2, ribbon: B, ray: '#fff' },
+
+  ...THEMES_2,
 }
 
 // ---------- Formatos ----------
@@ -90,6 +73,13 @@ function rosette(r: number, n = 16) {
 
 const SHIELD = 'M60 6 C74 13 88 15 102 15 C104 15 105 16 105 18 L105 54 C105 82 86 101 60 114 C34 101 15 82 15 54 L15 18 C15 16 16 15 18 15 C32 15 46 13 60 6Z'
 
+const HOUSE = 'M52 8 Q60 1 68 8 L107 42 Q112 47 112 54 V99 Q112 112 99 112 H21 Q8 112 8 99 V54 Q8 47 13 42Z'
+const HEART = 'M60 115 C46 103 6 80 6 43 C6 22 21 9 38 9 C48 9 56 14 60 21 C64 14 72 9 82 9 C99 9 114 22 114 43 C114 80 74 103 60 115Z'
+const ARCH = 'M10 58 A50 51 0 0 1 110 58 V98 Q110 112 96 112 H24 Q10 112 10 98Z'
+
+/** Onde fica o brilho da borda, para não cair fora dos formatos com canto cortado. */
+const SHINE: Partial<Record<BadgeCategory, [number, number]>> = { casa: [26, 48], dupla: [28, 32], calendario: [29, 34] }
+
 /** Formato da categoria. `inset` encolhe em volta do centro (para o miolo). */
 function Shape({ category, inset = 0, ...rest }: { category: BadgeCategory; inset?: number } & React.SVGProps<SVGElement>) {
   const k = 1 - inset
@@ -115,22 +105,16 @@ function Shape({ category, inset = 0, ...rest }: { category: BadgeCategory; inse
       return <path d={rosette(46)} transform={t} {...props} />
     case 'ritmo':
       return <rect x={10} y={10} width={100} height={100} rx={30} transform={t} {...(rest as React.SVGProps<SVGRectElement>)} />
+    case 'casa':
+      return <path d={HOUSE} transform={t} {...props} />
+    case 'dupla':
+      return <path d={HEART} transform={t} {...props} />
+    case 'calendario':
+      return <path d={ARCH} transform={t} {...props} />
   }
 }
 
 // ---------- Peças ----------
-
-/** Brilho de quatro pontas. */
-function Sparkle({ x, y, r, fill = '#fff', opacity = 1 }: { x: number; y: number; r: number; fill?: string; opacity?: number }) {
-  const q = r * 0.28
-  return (
-    <path
-      d={`M${x} ${y - r} Q${x + q} ${y - q} ${x + r} ${y} Q${x + q} ${y + q} ${x} ${y + r} Q${x - q} ${y + q} ${x - r} ${y} Q${x - q} ${y - q} ${x} ${y - r}Z`}
-      fill={fill}
-      opacity={opacity}
-    />
-  )
-}
 
 /** Raios de sol no fundo (fatias alternadas). */
 function Rays({ color, opacity }: { color: string; opacity: number }) {
@@ -183,23 +167,6 @@ function Ribbon({ value, color }: { value: number; color: string }) {
       </text>
     </g>
   )
-}
-
-/** Lua crescente: círculo menos outro círculo deslocado. */
-function crescent(cx: number, cy: number, r: number, dx: number, dy: number, r2: number) {
-  const x2 = cx + dx
-  const y2 = cy + dy
-  const d = Math.hypot(dx, dy)
-  const a = (r * r - r2 * r2 + d * d) / (2 * d)
-  const h = Math.sqrt(Math.max(0, r * r - a * a))
-  const mx = cx + (a * dx) / d
-  const my = cy + (a * dy) / d
-  const p1 = [mx + (h * dy) / d, my - (h * dx) / d]
-  const p2 = [mx - (h * dy) / d, my + (h * dx) / d]
-  void x2
-  void y2
-  const f = (n: number) => n.toFixed(2)
-  return `M${f(p1[0])} ${f(p1[1])} A${r} ${r} 0 1 0 ${f(p2[0])} ${f(p2[1])} A${r2} ${r2} 0 0 1 ${f(p1[0])} ${f(p1[1])}Z`
 }
 
 // ---------- Ilustrações ----------
@@ -473,6 +440,8 @@ const ART: Record<string, (hasRibbon: boolean) => ReactNode> = {
       <path d="M74 27 L88 31 L74 36Z" fill={T} />
     </g>
   ),
+
+  ...ART_2,
 }
 
 /** Uma conquista desenhada. Bloqueada, quem tira a cor é o CSS (classe badge-locked). */
@@ -482,6 +451,7 @@ export function BadgeArt({ id, size = 96, className = '', title }: { id: string;
   if (!badge) return null
   const theme = THEMES[id]
   const clip = `clip-${uid}`
+  const [shineX, shineY] = SHINE[badge.category] ?? [30, 30]
   const hasRibbon = badge.number !== undefined && !!theme.ribbon
 
   return (
@@ -512,7 +482,7 @@ export function BadgeArt({ id, size = 96, className = '', title }: { id: string;
         <rect x={0} y={62} width={120} height={70} fill={A} opacity={0.08} />
         {ART[id](hasRibbon)}
       </g>
-      <Sparkle x={30} y={30} r={7.5} />
+      <Sparkle x={shineX} y={shineY} r={7.5} />
       {hasRibbon && <Ribbon value={badge.number!} color={theme.ribbon!} />}
     </svg>
   )
