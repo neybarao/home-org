@@ -25,6 +25,7 @@ export interface OccurrenceRow {
   done_by: Person | null
   done_on: string | null
   skipped_by?: Person | null
+  /** Com skipped_by, o dia em que pularam. Sem ele, o dia em que a atrasada saiu da lista (clearedOn). */
   skipped_on?: string | null
 }
 
@@ -76,7 +77,7 @@ export function occToRow(key: string, s: OccurrenceState): OccurrenceRow {
     done_by: s.doneBy ?? null,
     done_on: s.doneOn ?? null,
     skipped_by: s.skippedBy ?? null,
-    skipped_on: s.skippedOn ?? null,
+    skipped_on: s.skippedOn ?? s.clearedOn ?? null,
   }
 }
 
@@ -88,7 +89,10 @@ export function rowToOcc(r: OccurrenceRow): OccurrenceState {
   if (r.done_by) s.doneBy = r.done_by
   if (r.done_on) s.doneOn = r.done_on
   if (r.skipped_by) s.skippedBy = r.skipped_by
-  if (r.skipped_on) s.skippedOn = r.skipped_on
+  if (r.skipped_on) {
+    if (r.skipped_by) s.skippedOn = r.skipped_on
+    else s.clearedOn = r.skipped_on
+  }
   return s
 }
 

@@ -109,7 +109,7 @@ function Main({
         )}
         {tab === 'progresso' && <ProgressScreen today={today} />}
         {tab === 'casa' && <HouseScreen />}
-        {tab === 'ajustes' && <SettingsScreen me={me} onChangeMe={onChangeMe} account={account} theme={theme} onChangeTheme={setTheme} />}
+        {tab === 'ajustes' && <SettingsScreen today={today} me={me} onChangeMe={onChangeMe} account={account} theme={theme} onChangeTheme={setTheme} />}
       </main>
 
       <TabBar
