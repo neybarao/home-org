@@ -3,17 +3,21 @@ import { Avatar, Card, Segmented, SectionTitle, Switch } from '../components/ui'
 import { haptic, withTransition } from '../lib/motion'
 import { currentPush, disablePush, enablePush, permission, pushSupport, sendTestPush, updatePush, type PushRow } from '../data/push'
 import { actions, syncNow, useHome, useSyncStatus, type SyncStatus } from '../data/store'
+import type { ISODate } from '../lib/dates'
+import { clearableOverdue } from '../lib/schedule'
 import type { ThemeChoice } from '../lib/theme'
 import { BUILD_SHA, BUILD_TIME, checkForUpdate, type UpdateResult } from '../lib/update'
 import { PEOPLE, type Person } from '../lib/types'
 
 export function SettingsScreen({
+  today,
   me,
   onChangeMe,
   account,
   theme,
   onChangeTheme,
 }: {
+  today: ISODate
   me: Person
   /** Só no modo local. Com conta, a pessoa vem de public.members. */
   onChangeMe?: (p: Person) => void
@@ -21,7 +25,9 @@ export function SettingsScreen({
   theme: ThemeChoice
   onChangeTheme: (t: ThemeChoice) => void
 }) {
-  const { settings } = useHome()
+  const data = useHome()
+  const { settings } = data
+  const late = clearableOverdue(data, today).length
   const limit = settings.dailyLimit
   const direction = useRef<'up' | 'down' | null>(null)
   const change = (next: number) => {
@@ -116,15 +122,19 @@ export function SettingsScreen({
             <p className="text-[14px] text-muted">Tudo fica só neste celular. Sem o banco de dados configurado, o outro não vê as mudanças.</p>
           )}
           <button
+            disabled={late === 0}
             onClick={() => {
-              if (window.confirm(account
-                ? 'Apagar o histórico dos dois celulares e começar a contar a partir de hoje? As tarefas cadastradas continuam.'
-                : 'Apagar o histórico e começar a contar a partir de hoje? As tarefas cadastradas continuam.')) actions.startFresh()
+              const what = late === 1 ? 'Tirar 1 tarefa atrasada' : `Tirar ${late} tarefas atrasadas`
+              if (window.confirm(`${what} da lista de Hoje${account ? ' nos dois celulares' : ''}? Elas voltam na próxima vez da rotina. Planejamento, extras, progresso e conquistas continuam.`))
+                actions.clearOverdue(today)
             }}
-            className="pop mt-4 h-12 w-full rounded-full bg-white/80 font-semibold ring-1 ring-black/5 dark:bg-white/[0.08] dark:ring-white/10"
+            className="pop mt-4 h-12 w-full rounded-full bg-white/80 font-semibold ring-1 ring-black/5 disabled:opacity-50 dark:bg-white/[0.08] dark:ring-white/10"
           >
-            Começar do zero a partir de hoje
+            Limpar tarefas atrasadas
           </button>
+          <p className="mt-2 px-1 text-center text-[13px] text-muted">
+            {late === 0 ? 'Nenhuma tarefa atrasada agora.' : 'Só saem da lista de Hoje. O histórico continua.'}
+          </p>
           <button
             onClick={() => {
               if (window.confirm(account

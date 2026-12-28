@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { addDays, todayISO } from '../lib/dates'
-import { carriesOver, isExtra, occurrenceKey, reschedule, undoReschedule } from '../lib/schedule'
+import { carriesOver, clearableOverdue, isExtra, occurrenceKey, reschedule, undoReschedule } from '../lib/schedule'
 import { demoData } from '../lib/seed'
 import type { HomeData, Move, OccurrenceState, Person, Settings, TaskTemplate } from '../lib/types'
 import {
@@ -386,8 +386,10 @@ export const actions = {
     commit(demoData(todayISO()))
   },
 
-  /** Zera o histórico e começa a contar a partir de hoje, mantendo as tarefas cadastradas. */
-  startFresh() {
-    commit({ ...data, occurrences: {}, settings: { ...data.settings, startDate: todayISO() } })
+  /** Tira as atrasadas da rotina da lista de Hoje. Não apaga nada do histórico. */
+  clearOverdue(today: string) {
+    const occurrences = { ...data.occurrences }
+    for (const { occ } of clearableOverdue(data, today)) occurrences[occ.key] = { ...occurrences[occ.key], clearedOn: today }
+    commit({ ...data, occurrences })
   },
 }

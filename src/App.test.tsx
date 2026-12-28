@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { evaluateBadges } from './lib/badges'
+import { dayProgress } from './lib/progress'
+import { dayView } from './lib/schedule'
 import { house, openApp, reopenApp, saved, savedTask, section, TODAY } from './test/app'
 
 const goTo = (user: Awaited<ReturnType<typeof openApp>>['user'], tab: string) =>
@@ -194,19 +197,37 @@ describe('Ajustes', () => {
     expect(screen.getByLabelText('Usando como Cleidi')).toBeTruthy()
   })
 
-  it('começar do zero só apaga o histórico, e só depois de confirmar', async () => {
-    const { user } = await openApp()
-    await user.click(screen.getByRole('button', { name: 'Marcar como feita: Limpar o fogão' }))
+  it('limpar atrasadas só tira da lista de Hoje, depois de confirmar, e não mexe no resto', async () => {
+    const data = house()
+    data.templates.push({ id: 'extra-1', title: 'Lavar o edredom', room: 'Extra', frequency: { kind: 'once', date: '2026-11-25' }, priority: 'normal', special: false, active: true })
+    data.occurrences['louca@2026-11-24'] = { doneBy: 'ney', doneOn: '2026-11-24' }
+    const { user } = await openApp({ data })
+    expect(section('Ficou pra trás').getByText('Lavar roupa')).toBeTruthy()
+    const days = ['2026-11-23', '2026-11-24', '2026-11-25', TODAY]
+    const before = saved()
+
     await goTo(user, 'Ajustes')
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    await user.click(screen.getByRole('button', { name: 'Começar do zero a partir de hoje' }))
-    expect(Object.keys(saved().occurrences)).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Limpar tarefas atrasadas' }))
+    expect(confirm.mock.calls[0][0]).toMatch(/^Tirar 1 tarefa atrasada da lista de Hoje\?/)
+    expect(saved()).toEqual(before)
 
     confirm.mockReturnValue(true)
-    await user.click(screen.getByRole('button', { name: 'Começar do zero a partir de hoje' }))
-    expect(saved().occurrences).toEqual({})
-    expect(saved().settings.startDate).toBe(TODAY)
-    expect(saved().templates).toHaveLength(5)
+    await user.click(screen.getByRole('button', { name: 'Limpar tarefas atrasadas' }))
+    const after = saved()
+    expect(after.templates).toEqual(before.templates)
+    expect(after.settings).toEqual(before.settings)
+    expect(after.occurrences).toEqual({ ...before.occurrences, 'roupa@2026-11-25': { clearedOn: TODAY } })
+    const rings = (d: typeof after) => days.map((day) => dayProgress(d, day, TODAY)).map((p) => [p.today, p.closing, p.extra])
+    expect(rings(after)).toEqual(rings(before))
+    expect(evaluateBadges(after, TODAY)).toEqual(evaluateBadges(before, TODAY))
+    expect((screen.getByRole('button', { name: 'Limpar tarefas atrasadas' }) as HTMLButtonElement).disabled).toBe(true)
+
+    await goTo(user, 'Hoje')
+    expect(screen.queryByRole('heading', { name: /^Ficou pra trás/ })).toBeNull()
+    expect(screen.getByText('Lavar o edredom')).toBeTruthy()
+    // A rotina segue: na próxima quarta ela volta.
+    expect(dayView(after, '2026-12-02').today.some((i) => i.task.id === 'roupa')).toBe(true)
   })
 })
 

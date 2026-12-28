@@ -62,6 +62,11 @@ export interface OccurrenceState {
   /** Pulada de propósito (ex.: não tinha lixo para tirar). Sai da contagem. */
   skippedBy?: Person
   skippedOn?: ISODate
+  /**
+   * Atrasada tirada da lista de Hoje (botão em Ajustes). Só sai da lista:
+   * continua contando como não feita no histórico, nos anéis e nas conquistas.
+   */
+  clearedOn?: ISODate
 }
 
 export interface Occurrence extends Omit<OccurrenceState, 'claimedBy'> {

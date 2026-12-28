@@ -101,11 +101,19 @@ export function dayView(data: HomeData, today: ISODate): DayView {
     const task = map.get(occ.templateId)!
     if (occ.doneOn === today || occ.skippedOn === today || (occ.plannedDate === today && isOpen(occ))) {
       todayItems.push({ occ, task })
-    } else if (isOpen(occ) && occ.plannedDate < today && carriesOver(task)) {
+    } else if (isOpen(occ) && !occ.clearedOn && occ.plannedDate < today && carriesOver(task)) {
       overdue.push({ occ, task })
     }
   }
   return { today: todayItems.sort(byPriority), overdue: overdue.sort(byPriority) }
+}
+
+/**
+ * Atrasadas da rotina que dá para tirar da lista de Hoje: elas voltam na próxima vez.
+ * Extra fica de fora, porque é de uma vez só e sumiria sem ter sido feita.
+ */
+export function clearableOverdue(data: HomeData, today: ISODate): DayItem[] {
+  return dayView(data, today).overdue.filter((i) => !isExtra(i.task))
 }
 
 /** Quantas tarefas regulares (não especiais) estão planejadas para cada dia. */

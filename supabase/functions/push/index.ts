@@ -130,7 +130,11 @@ async function loadHome(): Promise<HomeData> {
     if (r.done_by) st.doneBy = r.done_by
     if (r.done_on) st.doneOn = r.done_on
     if (r.skipped_by) st.skippedBy = r.skipped_by
-    if (r.skipped_on) st.skippedOn = r.skipped_on
+    // Sem skipped_by, é uma atrasada tirada da lista de Hoje (igual a src/data/remote.ts).
+    if (r.skipped_on) {
+      if (r.skipped_by) st.skippedOn = r.skipped_on
+      else st.clearedOn = r.skipped_on
+    }
     occurrences[r.key] = st
   }
   return {
